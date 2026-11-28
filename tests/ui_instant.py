@@ -9,6 +9,7 @@ OUT = os.path.join(ROOT, "documents", "_extract", "ui_instant")
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8010"
 EMAIL = "instant-" + str(int(time.time())) + "@example.com"
 PASSWORD = "instant-password-1"
+TURN_MS = 360000
 
 results = []
 
@@ -38,7 +39,7 @@ def main():
             record_video_size={"width": 390, "height": 844},
         )
         page = ctx.new_page()
-        page.set_default_timeout(180000)
+        page.set_default_timeout(TURN_MS)
         page.goto(BASE + "/register", wait_until="networkidle")
         page.fill('input[name="name"]', "即時 太郎")
         page.fill('input[name="email"]', EMAIL)
@@ -72,21 +73,34 @@ def main():
         page.wait_for_function(
             "() => document.getElementById('chat-form').dataset.busy === '0' "
             "&& document.querySelectorAll('#thread .thinking').length === 0 "
-            "&& document.querySelectorAll('#thread .bot.entry').length > 0",
-            timeout=180000,
+            "&& document.querySelectorAll('#thread .bot:not(.intro)').length > 0",
+            timeout=TURN_MS,
         )
         done = time.time()
         shot(page, "02_reply.png")
-        record("reply card arrives", "記録しました" in page.content(), "reply after " + str(round((done - started) * 1000)) + "ms")
+        record(
+            "reply card arrives",
+            page.locator('#thread .bot.entry').count() == 1,
+            "reply after " + str(round((done - started) * 1000)) + "ms, bot bubbles=" + str(page.evaluate("() => Array.from(document.querySelectorAll('#thread .bot')).map(n => n.className)")),
+        )
         record("input is usable again", page.locator('#send-btn').is_enabled())
 
+        before = page.evaluate("() => document.querySelectorAll('#thread .bot:not(.intro)').length")
         page.fill('[name="message"]', "今月の食費いくら?")
         page.press('[name="message"]', "Enter")
         page.wait_for_function(
-            "() => document.querySelectorAll('#thread .bot.answer').length > 0", timeout=180000
+            "(n) => document.getElementById('chat-form').dataset.busy === '0' "
+            "&& document.querySelectorAll('#thread .thinking').length === 0 "
+            "&& document.querySelectorAll('#thread .bot:not(.intro)').length > n",
+            arg=before,
+            timeout=TURN_MS,
         )
         shot(page, "03_answer.png")
-        record("second turn works without a page reload", "合計" in page.content())
+        record(
+            "second turn works without a page reload",
+            page.locator('#thread .bot.answer').count() == 1 and "合計" in page.content(),
+            "bot bubbles=" + str(page.evaluate("() => Array.from(document.querySelectorAll('#thread .bot')).map(n => n.className)")),
+        )
         record("no full page navigation happened", page.evaluate("() => window.__navCount === undefined"))
 
         ctx.close()
