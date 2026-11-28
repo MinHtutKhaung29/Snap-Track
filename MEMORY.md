@@ -24,6 +24,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - Still unproven: `test_extract`'s photo set is synthetic, and `ui_receipts` plus the `receipts` journey cannot run at all — they want real photos in `documents/_extract/p005/real/`, which `.gitignore` keeps off GitHub.
 
 ## Next Steps
+- PR #5 waits for the owner: `fix/setup-and-test-waits` → `main` (fresh-machine packages, the hung chat test, and this setup record).
 - Receipt photos: the owner should drop 2–3 real receipt images into `documents/_extract/p005/real/` (the 10 real receipts P0.5 needs anyway), then `ui_receipts` and the `receipts` journey become runnable.
 - Unmerged branch `feat/phone-rework`, 2 commits, no PR — decide keep or drop.
 - Monthly summary surface (needs owner go-ahead on chat answer vs card).
