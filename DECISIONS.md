@@ -99,3 +99,26 @@
   - `base.css` already truncated every `.row-v` with an ellipsis; the shop row is the one place that must not, which is why the change is a scoped override and not a global one.
   - The `.verify` receipts journey asserted `.swipe`, a class the M4 rebuild deleted, so it could never pass and was never part of M4's evidence. It now asserts the rendered card, the Japanese date form, and the long-payee wrap; 5/5 on both the working tree and the live server.
 - **Files:** `tools/make_receipt_assets.py`, `app/receipts/templates/receipts.html`, `app/static/receipts.css`, `app/receipts/routes.py`, `.verify/journeys/receipts.py`, `docs/design/dark-surface-review-2026-11-26.md`
+
+### 2026-11-28 — Clean setup on the new machine, and the package list that lied
+- **What:** the repo was re-cloned to `C:\users\user\desktop\snapandtrack`, MySQL 8.4.9 and the Python environment were rebuilt from nothing, and `requirements.txt` was corrected.
+- **Why:** the project has to run and be proven again on this machine before building continues, and the app could not even import here.
+- **Decisions:**
+  - MySQL came from the no-install ZIP, not `winget install`. The shell is not elevated, so an installer would have stopped at a UAC prompt, and the old machine already ran `mysqld` as a plain process for the same reason.
+  - `requirements.txt` was missing `pillow`, `qrcode` and `playwright`. `app/receipts/storage.py` imports `PIL` at startup, so a fresh install died on import. Every unlisted third-party import was found by scanning all Python files, not by fixing the one traceback.
+  - `.env` carries `AI_MODE=stub` for now. The old Gemini key was flagged for revocation, so stub keeps the server honest instead of failing every chat turn with a network error. It must be removed once a new key exists, or the AI suites look green while proving nothing.
+  - `ui_instant`'s thinking-dot check was proven non-vacuous rather than trusted: the dot is in the DOM at the moment `fetch` is called, so the single FAIL is a 350 ms sample racing a ~200 ms stub reply. A first probe that slept inside a route handler was thrown away because blocking the page invalidated it.
+  - The missing photos under `documents/` are not a defect to patch: that folder is gitignored on purpose, so fixtures are regenerated with `tools/make_test_images.py` or supplied by the owner.
+- **Files:** `requirements.txt`, `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`
+
+### 2026-11-28 — Live AI back on, and the flake that is a test budget
+- **What:** a fresh Gemini key went into `.env`, `AI_MODE=stub` came out, the app restarted, and every model-backed suite was re-run.
+- **Why:** stub mode proves our own logic and nothing about the model, so the setup could not be called done while the AI half was unproven.
+- **Decisions:**
+  - The key was proven with one cheap live call (`tools/repro_request.py`, HTTP 200) before any suite ran, so a bad key would not be misread as an app failure.
+  - `ui_instant` passed twice and timed out twice on the same 180 s wait. The first diagnosis (the app's 60 + 120 + 120 retry budget beating the test's 180 s) was **wrong** and was thrown away: the run still timed out with the limit raised to 360 s. The real cause is that the test waited for `.bot.entry` and `.bot.answer`, classes that only exist when the model chooses a tool, so a prose answer left the wait spinning for its whole budget and then reported a timeout instead of the truth. The wait now needs only a settled turn, and the card is an assertion that prints the actual classes. The limit still went to 360 s, because the app really does allow up to 300 s for one turn.
+  - `ui_image_forms` carried the same 180 s default and went to 360 s for the same reason. `ui_capture` was left alone: it records screenshots rather than gating anything.
+  - `ui_receipts` and the `receipts` journey were left unrun rather than fed a fake photo. A synthetic receipt would prove the flow and nothing about reading, and P0.5 needs the owner's real receipts anyway.
+  - The fixtures for `test_extract` were regenerated with `tools/make_test_images.py` instead of copying them in from elsewhere, because that is the repo's own supported path.
+  - The key now lives in the chat transcript as well as `.env`. `.env` is gitignored, but if that transcript is ever shared the key should be revoked and replaced.
+- **Files:** `.env` (gitignored), `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`

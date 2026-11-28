@@ -14,16 +14,18 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-11-25: **M4 UI foundation** — shell rebuilt from studied source, light by default with dark on system preference, split stylesheets, recipient read from transfer screenshots. Contrast sweep passes; hardcoded hex only inside palette blocks.
 - 2026-11-25: Handoff claims re-checked, two chat bugs fixed: the greeting card now leaves on the first message, and reply bubbles carry a clock time without a reload.
 - 2026-11-26: **M4 review follow-up** — receipt date prints as `2026年11月25日（水）` like the chat card, and a long payee wraps instead of being cut off with `…`. The review also found the receipts journey asserting a class M4 deleted (`.swipe`), so that suite had been passing nothing; it is fixed and now 5/5.
+- 2026-11-28: **New machine, clean setup** — repo re-cloned to `C:\users\user\desktop\snapandtrack`. MySQL 8.4.9 unpacked from the no-install ZIP (no admin needed), data in `%USERPROFILE%\mysql-data`, started by hand on 127.0.0.1:3306. `.venv` built, `.env` written by `db/provision.py`, 8 tables and 9 categories applied twice cleanly, `/health` green on 8010. `requirements.txt` was missing `pillow`, `qrcode` and `playwright`, which is why the app would not even import here; all three are now listed. The AI is live again on a fresh key.
 
-## Verification Today (2026-11-26)
-- `receipts` journey 5/5 on the live server (8010) and on a working-tree instance (8021) — `documents/_extract/verify/20261126T014956Z-receipts`
-- `ui_image_forms` 11/11 · `test_extract` 6/6 · `contrast.py` ALL CHECKS PASS
-- Long payee measured at 390x844: 658 px of text in a 290 px box before, no clipping after, no page overflow
-- Theme captures regenerated from the working tree: `documents/_extract/theme/*.png`; pre-fix sets kept in `prior-20261125T1559/` and `prior-20261126T1035/`
+## Verification (2026-11-28, new machine, live Gemini key)
+- `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
+- `test_extract` 6/6 on the real model — screenshot read as ¥3,200, `2026-11-25`, 東京電力エナジーパートナー; the memo image correctly refused.
+- `ui_image_forms` 11/11 live. `ui_instant` 8/8 on three runs in a row after its wait was fixed.
+- Journeys: `login` 2/2 · `chat` 12/12, evidence under `documents/_extract/verify/20261128T0656*-standalone`
+- Still unproven: `test_extract`'s photo set is synthetic, and `ui_receipts` plus the `receipts` journey cannot run at all — they want real photos in `documents/_extract/p005/real/`, which `.gitignore` keeps off GitHub.
 
 ## Next Steps
-- PR #4 waits for the owner: `fix/date-style-and-long-recipient` → `main`.
-- Owner restarts 8010 when convenient — the date/override change is Python and only takes effect after a restart; templates and CSS are already live.
-- A stray instance is listening on 8011 (old code, not started by this session) and will confuse future verification; it needs an owner decision, not a silent kill.
+- Receipt photos: the owner should drop 2–3 real receipt images into `documents/_extract/p005/real/` (the 10 real receipts P0.5 needs anyway), then `ui_receipts` and the `receipts` journey become runnable.
+- Unmerged branch `feat/phone-rework`, 2 commits, no PR — decide keep or drop.
 - Monthly summary surface (needs owner go-ahead on chat answer vs card).
 - Handoff claim "commitment cards never show a clock time" is wrong: `_commitment_msg.html` renders `show_time` and `app/chat/routes.py` passes it. Re-check before spending a session on it.
+- `docs/status-2026-11-28.md` lists everything still unbuilt: `search_history`, `save_fact`, P5 hardening, the 年末年始 documents, P6 demo.

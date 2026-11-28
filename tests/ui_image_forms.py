@@ -49,7 +49,7 @@ def main():
         b = pw.chromium.launch()
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale="ja-JP")
         page = ctx.new_page()
-        page.set_default_timeout(180000)
+        page.set_default_timeout(360000)
         page.on("console", lambda m: console.append(m.type + " " + m.text))
         page.on("pageerror", lambda e: console.append("pageerror " + str(e)))
 
