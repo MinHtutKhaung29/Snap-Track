@@ -141,6 +141,24 @@ TOOL_DECLS = [
             "required": ["keyword"],
         },
     },
+    {
+        "name": "correct_expense",
+        "description": "Correct one or more fields of the user's most recently saved expense card. Supply only the named fields being changed; never supply an ID or the old amount.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "fields": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["amount", "source", "category_code"]},
+                    "description": "non-empty unique list of fields to change",
+                },
+                "amount": {"type": "integer", "description": "new whole yen amount stated in the user's message"},
+                "source": {"type": "string", "description": "new shop or item name, 1 to 120 characters"},
+                "category_code": {"type": "string", "enum": ["food", "transport", "daily", "social", "utility", "other"]},
+            },
+            "required": ["fields"],
+        },
+    },
 ]
 
 CATEGORY_LABEL = {}
@@ -162,6 +180,8 @@ FACT_LIMIT = 64
 KEYWORD_LIMIT = 40
 HISTORY_ROWS = 20
 EXPENSE_CODES = ("food", "transport", "daily", "social", "utility", "other")
+CORRECTION_FIELDS = ("amount", "source", "category_code")
+CORRECTION_SOURCE_LIMIT = 120
 RENT_EXCLUDED = ("家賃保証", "家賃補助", "賃料保証", "賃料補助")
 RENT_KEYWORDS = ("家賃", "賃料")
 COMMITMENT_STATUSES = ("active", "done", "canceled")
@@ -602,7 +622,81 @@ def validate_commitment_tool(name, args):
     raise ToolError("unknown tool " + str(name))
 
 
+def correction_source(value):
+    if not isinstance(value, str):
+        raise ToolError("source must be a string")
+    if any(ord(ch) < 32 or ord(ch) == 127 or unicodedata.category(ch) == "Cc" for ch in value):
+        raise ToolError("source must not contain control characters")
+    text = value.strip()
+    if not text or len(text) > CORRECTION_SOURCE_LIMIT:
+        raise ToolError("source must be 1 to 120 characters")
+    return text
+
+
+def validate_correction(args):
+    check_arguments("correct_expense", args)
+    fields = args["fields"]
+    if not isinstance(fields, list) or not fields:
+        raise ToolError("fields must be a non-empty list")
+    seen = set()
+    for field in fields:
+        if not isinstance(field, str) or field not in CORRECTION_FIELDS:
+            raise ToolError("invalid field: " + str(field))
+        if field in seen:
+            raise ToolError("duplicate field: " + field)
+        seen.add(field)
+    extra = sorted(key for key in args if key != "fields" and key not in seen)
+    if extra:
+        raise ToolError("unexpected argument: " + str(extra[0]))
+    normalized = {"fields": list(fields)}
+    for field in fields:
+        if field not in args:
+            raise ToolError("missing argument: " + field)
+        if field == "amount":
+            normalized["amount"] = parse_amount(args["amount"])
+        elif field == "source":
+            normalized["source"] = correction_source(args["source"])
+        elif field == "category_code":
+            code = args["category_code"]
+            if code not in EXPENSE_CODES:
+                raise ToolError("category_code must be a seeded expense category")
+            category = category_for("expense", code)
+            normalized["category"] = {
+                "category_id": category["category_id"],
+                "category_name": category["category_name"],
+                "code": code,
+            }
+    return normalized
+
+
+def apply_correction_in_cursor(cur, user_id, txn_id, patch):
+    clauses = []
+    params = []
+    for field in patch["fields"]:
+        if field == "amount":
+            clauses.append("amount = %s")
+            params.append(patch["amount"])
+        elif field == "source":
+            clauses.append("source = %s")
+            params.append(patch["source"])
+        elif field == "category_code":
+            clauses.append("category_id = %s")
+            params.append(patch["category"]["category_id"])
+    if not clauses:
+        return False
+    params.extend([txn_id, user_id])
+    cur.execute(
+        "UPDATE transactions SET "
+        + ", ".join(clauses)
+        + " WHERE txn_id = %s AND user_id = %s AND deleted_at IS NULL AND kind = 'expense' AND commitment_id IS NULL",
+        tuple(params),
+    )
+    return cur.rowcount == 1
+
+
 def validate(name, args):
+    if name == "correct_expense":
+        return validate_correction(args)
     if name in COMMITMENT_TOOLS:
         return validate_commitment_tool(name, args)
     if name in MEMORY_TOOLS:
@@ -631,6 +725,15 @@ def validate(name, args):
 
 
 def execute(name, args, user_id):
+    if name == "correct_expense":
+        txn_id = args.get("txn_id")
+        if not is_int(txn_id) or not 1 <= txn_id <= MAX_ID:
+            raise ToolError("missing txn_id")
+        with db.cursor(commit=True) as cur:
+            updated = apply_correction_in_cursor(cur, user_id, txn_id, args)
+        if not updated:
+            raise ToolError("transaction not found")
+        return {"txn_id": txn_id, "fields": list(args["fields"])}
     if name in ("record_expense", "record_income"):
         txn_id = db.execute(
             "INSERT INTO transactions (user_id, kind, amount, txn_date, category_id, source, memo, source_kind) "
