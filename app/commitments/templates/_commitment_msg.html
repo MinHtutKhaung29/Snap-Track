@@ -1,38 +1,8 @@
 {% set p = m.payload %}
-{% if p and p.type == "commitment_payment" and p.status == "pending" %}
-<div class="msg bot entry pending" data-message-id="{{ m.message_id }}">
-  <div class="label">この支払いを記録しますか？</div>
-  <div class="amt">−¥{{ "{:,}".format(p.preview.amount) }}</div>
-  <div class="meta"><span>{{ p.preview.title }}</span><span class="sub">{{ p.preview.due_date_label }}</span></div>
-  <div class="meta"><span class="cat"><i></i>{{ p.preview.category }}</span><span class="sub">記録日 {{ p.preview.date_label }}</span></div>
-  <div class="acts">
-    <form method="post" action="/chat/confirm/{{ m.message_id }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="primary">支払った</button>
-    </form>
-    <form method="post" action="/chat/cancel/{{ m.message_id }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="ghost">やめる</button>
-    </form>
-  </div>
-</div>
-{% elif p and p.type == "commitment_proposal" and p.status == "pending" %}
-<div class="msg bot entry pending" data-message-id="{{ m.message_id }}">
-  <div class="label">この支払い予定を作りますか？</div>
-  <div class="amt">¥{{ "{:,}".format(p.preview.amount) }}</div>
-  <div class="meta"><span>{{ p.preview.title }}</span><span class="cat"><i></i>{{ p.preview.category }}</span></div>
-  <div class="meta"><span class="sub">{{ p.preview.schedule_label }}</span><span class="sub">初回 {{ p.preview.first_due_date_label }}</span></div>
-  <p class="warn">作成しても支出にはなりません。支払ったときに記録されます。</p>
-  <div class="acts">
-    <form method="post" action="/chat/confirm/{{ m.message_id }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="primary">作成する</button>
-    </form>
-    <form method="post" action="/chat/cancel/{{ m.message_id }}">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="ghost">やめる</button>
-    </form>
-  </div>
+{% if p and p.type in ("commitment_payment", "commitment_proposal") %}
+<div class="msg bot" data-message-id="{{ m.message_id }}">
+  <p>この記録は保存されていません。{% if p.preview and p.preview.title %}（{{ p.preview.title }}）{% endif %}</p>
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
 {% elif p and p.type == "commitment" and p.commitment and p.can_undo %}
 <div class="pair" data-message-id="{{ m.message_id }}">
@@ -46,7 +16,7 @@
   <form method="post" action="/chat/commitments/undo/{{ m.message_id }}" class="under">
     <span>予定を作成しました</span>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit">取り消す</button>
+    <button type="submit">元に戻す</button>
   </form>
 </div>
 {% elif p and p.type == "commitment" and p.commitment %}
