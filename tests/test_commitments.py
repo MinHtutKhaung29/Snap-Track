@@ -6,6 +6,7 @@ import time
 import unittest
 import uuid
 from datetime import date
+from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 
@@ -57,41 +58,43 @@ class CommitmentTests(unittest.TestCase):
         if left:
             raise AssertionError("leftover fixture rows: " + str(left))
 
-    def create_bill(self, user_id, title, amount, due_day, start_date):
+    def create_bill(self, user_id, title, amount, due_day, start_date, as_of=None):
+        spec = {
+            "kind": "bill",
+            "title": title,
+            "amount": amount,
+            "total_amount": None,
+            "months": None,
+            "due_day": due_day,
+            "start_date": start_date,
+            "category_id": self.category_id,
+            "category_name": "食費",
+        }
+        if as_of is not None:
+            with mock.patch.object(store, "today_jst", return_value=as_of):
+                with db.cursor(commit=True) as cur:
+                    return store.create_commitment(cur, user_id, spec)
         with db.cursor(commit=True) as cur:
-            return store.create_commitment(
-                cur,
-                user_id,
-                {
-                    "kind": "bill",
-                    "title": title,
-                    "amount": amount,
-                    "total_amount": None,
-                    "months": None,
-                    "due_day": due_day,
-                    "start_date": start_date,
-                    "category_id": self.category_id,
-                    "category_name": "食費",
-                },
-            )
+            return store.create_commitment(cur, user_id, spec)
 
-    def create_installment(self, user_id, title, total, months, due_day, start_date):
+    def create_installment(self, user_id, title, total, months, due_day, start_date, as_of=None):
+        spec = {
+            "kind": "installment",
+            "title": title,
+            "amount": total // months,
+            "total_amount": total,
+            "months": months,
+            "due_day": due_day,
+            "start_date": start_date,
+            "category_id": self.category_id,
+            "category_name": "食費",
+        }
+        if as_of is not None:
+            with mock.patch.object(store, "today_jst", return_value=as_of):
+                with db.cursor(commit=True) as cur:
+                    return store.create_commitment(cur, user_id, spec)
         with db.cursor(commit=True) as cur:
-            return store.create_commitment(
-                cur,
-                user_id,
-                {
-                    "kind": "installment",
-                    "title": title,
-                    "amount": total // months,
-                    "total_amount": total,
-                    "months": months,
-                    "due_day": due_day,
-                    "start_date": start_date,
-                    "category_id": self.category_id,
-                    "category_name": "食費",
-                },
-            )
+            return store.create_commitment(cur, user_id, spec)
 
     def pay(self, user_id, commitment_id, as_of):
         with db.cursor(commit=True) as cur:
@@ -99,7 +102,7 @@ class CommitmentTests(unittest.TestCase):
 
     def commitment_row(self, commitment_id):
         return db.fetch_one(
-            "SELECT paid_count, status, next_due_date, due_day FROM commitments WHERE commitment_id = %s",
+            "SELECT paid_count, status, start_date, next_due_date, due_day FROM commitments WHERE commitment_id = %s",
             (commitment_id,),
         )
 
@@ -110,7 +113,7 @@ class CommitmentTests(unittest.TestCase):
         )
 
     def test_due_date_clamping_january_february_march(self):
-        bill = self.create_bill(self.user_id, "家賃 31日", 85000, 31, date(2027, 1, 1))
+        bill = self.create_bill(self.user_id, "家賃 31日", 85000, 31, date(2027, 1, 1), as_of=date(2027, 1, 1))
         self.assertEqual(bill["next_due_date"], date(2027, 1, 31))
         january = self.pay(self.user_id, bill["id"], date(2027, 1, 31))
         self.assertEqual(january["next_due_date"], "2027-02-28")
@@ -130,7 +133,9 @@ class CommitmentTests(unittest.TestCase):
         )
 
     def test_installment_remainder_sums_to_total(self):
-        plan = self.create_installment(self.user_id, "冷蔵庫 6回払い", 100000, 6, 27, date(2026, 12, 1))
+        plan = self.create_installment(
+            self.user_id, "冷蔵庫 6回払い", 100000, 6, 27, date(2026, 12, 1), as_of=date(2026, 12, 1)
+        )
         self.assertEqual(plan["amount"], 16666)
         amounts = []
         for _ in range(6):
@@ -152,7 +157,7 @@ class CommitmentTests(unittest.TestCase):
 
     def test_create_bill_writes_one_active_row_and_no_expense(self):
         before = self.txn_count(self.user_id)
-        bill = self.create_bill(self.user_id, "通信費", 5000, 25, date(2026, 12, 1))
+        bill = self.create_bill(self.user_id, "通信費", 5000, 25, date(2026, 12, 1), as_of=date(2026, 12, 1))
         row = db.fetch_one(
             "SELECT kind, status, paid_count, next_due_date, months, total_amount, due_day "
             "FROM commitments WHERE commitment_id = %s AND user_id = %s",
@@ -168,7 +173,7 @@ class CommitmentTests(unittest.TestCase):
         self.assertEqual(self.txn_count(self.user_id), before)
 
     def test_mark_paid_writes_one_linked_transaction_and_advances(self):
-        bill = self.create_bill(self.user_id, "電気代", 7800, 5, date(2026, 11, 1))
+        bill = self.create_bill(self.user_id, "電気代", 7800, 5, date(2026, 11, 1), as_of=date(2026, 11, 1))
         before = self.txn_count(self.user_id)
         saved = self.pay(self.user_id, bill["id"], date(2026, 11, 20))
         txn = db.fetch_one(
@@ -190,7 +195,9 @@ class CommitmentTests(unittest.TestCase):
         self.assertEqual(row["next_due_date"], date(2026, 12, 5))
 
     def test_final_payment_marks_done_and_done_is_refused(self):
-        plan = self.create_installment(self.user_id, "車検 2回払い", 50000, 2, 10, date(2026, 11, 1))
+        plan = self.create_installment(
+            self.user_id, "車検 2回払い", 50000, 2, 10, date(2026, 11, 1), as_of=date(2026, 11, 1)
+        )
         self.pay(self.user_id, plan["id"], date(2026, 11, 10))
         last = self.pay(self.user_id, plan["id"], date(2026, 12, 10))
         self.assertEqual(last["status"], "done")
@@ -204,7 +211,7 @@ class CommitmentTests(unittest.TestCase):
         self.assertEqual(self.txn_count(self.user_id), before)
 
     def test_undo_restores_paid_count_and_due_date(self):
-        bill = self.create_bill(self.user_id, "水道代", 4200, 10, date(2026, 11, 1))
+        bill = self.create_bill(self.user_id, "水道代", 4200, 10, date(2026, 11, 1), as_of=date(2026, 11, 1))
         saved = self.pay(self.user_id, bill["id"], date(2026, 11, 10))
         self.assertEqual(int(self.commitment_row(bill["id"])["paid_count"]), 1)
         self.assertEqual(service.undo_transaction(self.user_id, saved["txn_id"]), "undone")
@@ -217,7 +224,9 @@ class CommitmentTests(unittest.TestCase):
         self.assertEqual(service.undo_transaction(self.user_id, saved["txn_id"]), "ignored")
 
     def test_foreign_commitment_is_refused(self):
-        foreign = self.create_bill(self.other_id, "他人の家賃", 90000, 27, date(2026, 11, 1))
+        foreign = self.create_bill(
+            self.other_id, "他人の家賃", 90000, 27, date(2026, 11, 1), as_of=date(2026, 11, 1)
+        )
         before = self.txn_count(self.user_id)
         with self.assertRaises(store.CommitmentError) as caught:
             self.pay(self.user_id, foreign["id"], date(2026, 12, 1))
@@ -243,7 +252,7 @@ class CommitmentTests(unittest.TestCase):
         )
         today = toolbox.today_jst()
         bill = {
-            "title": "家賃",
+            "title": "電気代",
             "amount": 85000,
             "due_day": 27,
             "start_date": today.isoformat(),
@@ -306,6 +315,114 @@ class CommitmentTests(unittest.TestCase):
         normalized = toolbox.validate("create_bill", bill)
         self.assertEqual((normalized["kind"], normalized["amount"]), ("bill", 85000))
         self.assertEqual(normalized["category"]["category_name"], "光熱費")
+
+    def test_store_floors_new_first_due_in_jst(self):
+        frozen = date(2026, 11, 28)
+        self.assertEqual(
+            store.new_schedule_dates(date(2026, 11, 1), 25, frozen),
+            (date(2026, 11, 28), date(2026, 12, 25)),
+        )
+        self.assertEqual(
+            store.new_schedule_dates(date(2026, 11, 1), 28, frozen),
+            (date(2026, 11, 28), date(2026, 11, 28)),
+        )
+        self.assertEqual(
+            store.new_schedule_dates(date(2026, 11, 1), 30, frozen),
+            (date(2026, 11, 28), date(2026, 11, 30)),
+        )
+        self.assertEqual(
+            store.new_schedule_dates(date(2027, 1, 1), 25, frozen),
+            (date(2027, 1, 1), date(2027, 1, 25)),
+        )
+        with mock.patch.object(store, "today_jst", return_value=frozen):
+            bill = self.create_bill(self.user_id, "フロア確認 家賃", 80000, 25, date(2026, 11, 1))
+            plan = self.create_installment(self.user_id, "フロア確認 分割", 60000, 6, 25, date(2026, 11, 1))
+            same_day = self.create_bill(self.user_id, "当日確認", 5000, 28, date(2026, 11, 1))
+            later_month = self.create_bill(self.user_id, "月末確認", 5000, 30, date(2026, 11, 1))
+            future = self.create_bill(self.user_id, "未来開始確認", 5000, 25, date(2027, 1, 1))
+        self.assertEqual((bill["start_date"], bill["next_due_date"]), (frozen, date(2026, 12, 25)))
+        self.assertEqual((plan["start_date"], plan["next_due_date"]), (frozen, date(2026, 12, 25)))
+        self.assertEqual((same_day["start_date"], same_day["next_due_date"]), (frozen, date(2026, 11, 28)))
+        self.assertEqual((later_month["start_date"], later_month["next_due_date"]), (frozen, date(2026, 11, 30)))
+        self.assertEqual((future["start_date"], future["next_due_date"]), (date(2027, 1, 1), date(2027, 1, 25)))
+        stored = self.commitment_row(bill["id"])
+        self.assertEqual((stored["start_date"], stored["next_due_date"]), (frozen, date(2026, 12, 25)))
+        paid = self.pay(self.user_id, bill["id"], date(2026, 12, 25))
+        self.assertEqual(paid["next_due_date"], "2027-01-25")
+        self.assertEqual(service.undo_transaction(self.user_id, paid["txn_id"]), "undone")
+        restored = self.commitment_row(bill["id"])
+        self.assertEqual(restored["next_due_date"], date(2026, 12, 25))
+
+    def test_rent_category_is_deterministic(self):
+        frozen = date(2026, 11, 28)
+        with mock.patch.object(toolbox, "today_jst", return_value=frozen):
+            for title in ("家賃", "マンション賃料", "Rent", "　ｒｅｎｔ　"):
+                for code in ("daily", "utility", "other"):
+                    bill = toolbox.validate(
+                        "create_bill",
+                        {
+                            "title": title,
+                            "amount": 80000,
+                            "due_day": 25,
+                            "start_date": "2026-11-28",
+                            "category_code": code,
+                        },
+                    )
+                    self.assertEqual(bill["title"], title.strip())
+                    self.assertEqual(bill["category"]["code"], "other")
+                    self.assertEqual(bill["category"]["category_name"], "その他")
+                    plan = toolbox.validate(
+                        "create_installment",
+                        {
+                            "title": title,
+                            "total_amount": 240000,
+                            "months": 3,
+                            "due_day": 25,
+                            "start_date": "2026-11-28",
+                            "category_code": code,
+                        },
+                    )
+                    self.assertEqual(plan["title"], title.strip())
+                    self.assertEqual(plan["category"]["code"], "other")
+                    self.assertEqual(plan["category"]["category_name"], "その他")
+            electric = toolbox.validate(
+                "create_bill",
+                {
+                    "title": "電気代",
+                    "amount": 7500,
+                    "due_day": 25,
+                    "start_date": "2026-11-28",
+                    "category_code": "utility",
+                },
+            )
+            self.assertEqual(electric["category"]["code"], "utility")
+            self.assertEqual(electric["category"]["category_name"], "光熱費")
+            for non_rent in ("家賃保証料", "家賃補助", "賃料保証", "賃料補助", "rent insurance"):
+                item = toolbox.validate(
+                    "create_bill",
+                    {
+                        "title": non_rent,
+                        "amount": 10000,
+                        "due_day": 25,
+                        "start_date": "2026-11-28",
+                        "category_code": "daily",
+                    },
+                )
+                self.assertEqual(item["category"]["code"], "daily")
+                self.assertEqual(item["category"]["category_name"], "日用品")
+            for bad_code in ("rent", "salary"):
+                with self.assertRaises(toolbox.ToolError) as caught:
+                    toolbox.validate(
+                        "create_bill",
+                        {
+                            "title": "家賃",
+                            "amount": 80000,
+                            "due_day": 25,
+                            "start_date": "2026-11-28",
+                            "category_code": bad_code,
+                        },
+                    )
+                self.assertEqual(str(caught.exception), "category_code must be a seeded expense category")
 
 
 class CommitmentRouteTests(unittest.TestCase):
@@ -568,6 +685,164 @@ class ChatCommitmentFlowTests(unittest.TestCase):
         prompt = service.system_prompt(self.user_id)
         self.assertIn("プロンプト確認", prompt)
         self.assertNotIn("他人のプロンプト", prompt)
+        self.assertIn("家賃", prompt)
+        self.assertIn("賃料", prompt)
+
+    def test_creation_rejects_stale_first_due(self):
+        day_one = date(2026, 11, 25)
+        day_two = date(2026, 11, 26)
+        raw = {
+            "title": "期限切れテスト",
+            "amount": 12000,
+            "due_day": 25,
+            "start_date": "2026-11-01",
+            "category_code": "utility",
+        }
+        with mock.patch.object(store, "today_jst", return_value=day_one), mock.patch.object(
+            toolbox, "today_jst", return_value=day_one
+        ):
+            normalized = toolbox.validate("create_bill", raw)
+            service.propose_creation(self.user_id, "create_bill", raw, normalized)
+        message_id = self.last_message(self.user_id)
+        row = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (message_id,))
+        payload = json.loads(row["payload"])
+        self.assertEqual(payload["preview"]["first_due_date"], "2026-11-25")
+
+        with mock.patch.object(store, "today_jst", return_value=day_two), mock.patch.object(
+            toolbox, "today_jst", return_value=day_two
+        ):
+            self.assertIsNone(service.confirm(self.user_id, message_id, {}))
+            self.assertIsNone(service.confirm(self.user_id, message_id, {}))
+        self.assertEqual(
+            count_rows(
+                "SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s AND title = %s",
+                (self.user_id, "期限切れテスト"),
+            ),
+            0,
+        )
+        updated = db.fetch_one("SELECT body, payload FROM chat_message WHERE message_id = %s", (message_id,))
+        updated_payload = json.loads(updated["payload"])
+        self.assertEqual(updated_payload["type"], "error")
+        self.assertEqual(updated_payload["code"], "stale")
+        self.assertIn("もう一度", updated["body"])
+
+        bad_payload = {
+            "type": "commitment_proposal",
+            "tool": "create_bill",
+            "raw_args": raw,
+            "preview": {"first_due_date": "not-a-date", "category": "光熱費"},
+            "status": "pending",
+        }
+        bad_id = service.store(self.user_id, "assistant", "この内容で支払い予定を作りますか？", bad_payload)
+        with mock.patch.object(store, "today_jst", return_value=day_one), mock.patch.object(
+            toolbox, "today_jst", return_value=day_one
+        ):
+            self.assertIsNone(service.confirm(self.user_id, bad_id, {}))
+        self.assertEqual(
+            count_rows(
+                "SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s AND title = %s",
+                (self.user_id, "期限切れテスト"),
+            ),
+            0,
+        )
+
+        same_raw = dict(raw, title="同日確定テスト")
+        before_txns = count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,))
+        with mock.patch.object(store, "today_jst", return_value=day_one), mock.patch.object(
+            toolbox, "today_jst", return_value=day_one
+        ):
+            normalized = toolbox.validate("create_bill", same_raw)
+            service.propose_creation(self.user_id, "create_bill", same_raw, normalized)
+            same_id = self.last_message(self.user_id)
+            created = service.confirm(self.user_id, same_id, {})
+        self.assertIsNotNone(created)
+        self.assertEqual(created["next_due_date"], "2026-11-25")
+        self.assertEqual(
+            count_rows(
+                "SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s AND title = %s",
+                (self.user_id, "同日確定テスト"),
+            ),
+            1,
+        )
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)),
+            before_txns,
+        )
+
+    def test_rent_category_survives_confirmation_and_payment(self):
+        frozen = date(2026, 11, 25)
+        other_id = db.fetch_one("SELECT category_id FROM categories WHERE kind = 'expense' AND code = 'other'")[
+            "category_id"
+        ]
+        raw = {
+            "title": "家賃",
+            "amount": 80000,
+            "due_day": 25,
+            "start_date": "2026-11-01",
+            "category_code": "daily",
+        }
+        with mock.patch.object(store, "today_jst", return_value=frozen), mock.patch.object(
+            toolbox, "today_jst", return_value=frozen
+        ):
+            normalized = toolbox.validate("create_bill", raw)
+            service.propose_creation(self.user_id, "create_bill", raw, normalized)
+            message_id = self.last_message(self.user_id)
+            proposal_row = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (message_id,))
+            proposal_payload = json.loads(proposal_row["payload"])
+            self.assertEqual(proposal_payload["preview"]["category"], "その他")
+            created = service.confirm(self.user_id, message_id, {})
+        self.assertIsNotNone(created)
+        self.assertEqual(created["category_name"], "その他")
+        saved_row = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (message_id,))
+        self.assertEqual(json.loads(saved_row["payload"])["commitment"]["category_name"], "その他")
+        cmt = db.fetch_one(
+            "SELECT category_id, title FROM commitments WHERE commitment_id = %s", (created["id"],)
+        )
+        self.assertEqual(int(cmt["category_id"]), int(other_id))
+        self.assertEqual(cmt["title"], "家賃")
+        with db.cursor(commit=True) as cur:
+            paid = store.mark_paid(cur, self.user_id, created["id"], as_of=frozen)
+        self.assertEqual(paid["category"], "その他")
+        txn = db.fetch_one("SELECT category_id FROM transactions WHERE txn_id = %s", (paid["txn_id"],))
+        self.assertEqual(int(txn["category_id"]), int(other_id))
+
+        legacy_raw = dict(raw, title="旧カード家賃")
+        legacy_payload = {
+            "type": "commitment_proposal",
+            "tool": "create_bill",
+            "raw_args": legacy_raw,
+            "preview": {
+                "kind": "bill",
+                "title": "旧カード家賃",
+                "amount": 80000,
+                "months": None,
+                "due_day": 25,
+                "start_date": "2026-11-25",
+                "first_due_date": "2026-11-25",
+                "first_due_date_label": "2026年11月25日",
+                "schedule_label": "毎月25日",
+                "category": "日用品",
+            },
+            "status": "pending",
+        }
+        legacy_id = service.store(self.user_id, "assistant", "この内容で支払い予定を作りますか？", legacy_payload)
+        with mock.patch.object(store, "today_jst", return_value=frozen), mock.patch.object(
+            toolbox, "today_jst", return_value=frozen
+        ):
+            self.assertIsNone(service.confirm(self.user_id, legacy_id, {}))
+            self.assertIsNone(service.confirm(self.user_id, legacy_id, {}))
+        self.assertEqual(
+            count_rows(
+                "SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s AND title = %s",
+                (self.user_id, "旧カード家賃"),
+            ),
+            0,
+        )
+        legacy_updated = db.fetch_one("SELECT body, payload FROM chat_message WHERE message_id = %s", (legacy_id,))
+        legacy_updated_payload = json.loads(legacy_updated["payload"])
+        self.assertEqual(legacy_updated_payload["type"], "error")
+        self.assertEqual(legacy_updated_payload["code"], "stale")
+        self.assertIn("もう一度", legacy_updated["body"])
 
     def commitment_count(self, commitment_id):
         return count_rows(

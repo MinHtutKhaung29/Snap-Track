@@ -37,6 +37,11 @@ def first_due_date(start_date, due_day):
     return due_date_for_period(year, month, due_day)
 
 
+def new_schedule_dates(start_date, due_day, as_of):
+    effective_start = max(start_date, as_of)
+    return effective_start, first_due_date(effective_start, due_day)
+
+
 def due_for_count(start_date, due_day, count):
     base = first_due_date(start_date, due_day)
     year, month = month_period(base, count)
@@ -136,7 +141,7 @@ def project(row):
     return item
 
 
-def create_commitment(cur, user_id, spec):
+def create_commitment(cur, user_id, spec, *, expected_first_due=None):
     kind = spec["kind"]
     due_day = int(spec["due_day"])
     start_date = spec["start_date"]
@@ -159,7 +164,9 @@ def create_commitment(cur, user_id, spec):
         months = None
     else:
         raise CommitmentError("commitment schedule is invalid")
-    next_due = first_due_date(start_date, due_day)
+    effective_start, next_due = new_schedule_dates(start_date, due_day, today_jst())
+    if expected_first_due is not None and next_due != expected_first_due:
+        raise CommitmentError("first due date changed")
     cur.execute(
         CREATE_SQL,
         (
@@ -171,7 +178,7 @@ def create_commitment(cur, user_id, spec):
             total_amount,
             months,
             due_day,
-            start_date,
+            effective_start,
             next_due,
         ),
     )
@@ -184,7 +191,7 @@ def create_commitment(cur, user_id, spec):
         "months": months,
         "paid_count": 0,
         "due_day": due_day,
-        "start_date": start_date,
+        "start_date": effective_start,
         "next_due_date": next_due,
         "next_due_date_label": jp_date(next_due),
         "status": "active",

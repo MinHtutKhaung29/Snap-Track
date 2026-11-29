@@ -162,6 +162,8 @@ FACT_LIMIT = 64
 KEYWORD_LIMIT = 40
 HISTORY_ROWS = 20
 EXPENSE_CODES = ("food", "transport", "daily", "social", "utility", "other")
+RENT_EXCLUDED = ("家賃保証", "家賃補助", "賃料保証", "賃料補助")
+RENT_KEYWORDS = ("家賃", "賃料")
 COMMITMENT_STATUSES = ("active", "done", "canceled")
 MONTHS_MIN = 1
 MONTHS_MAX = 24
@@ -469,9 +471,24 @@ def commitment_start(value):
     return parsed
 
 
-def commitment_category(code):
+def is_rent_title(title):
+    if not isinstance(title, str):
+        return False
+    text = normalize(title).strip()
+    if not text:
+        return False
+    if text.casefold() == "rent":
+        return True
+    if any(excluded in text for excluded in RENT_EXCLUDED):
+        return False
+    return any(keyword in text for keyword in RENT_KEYWORDS)
+
+
+def commitment_category(code, title=None):
     if code not in EXPENSE_CODES:
         raise ToolError("category_code must be a seeded expense category")
+    if is_rent_title(title):
+        code = "other"
     rows = db.fetch_all(
         "SELECT category_id, category_name FROM categories WHERE kind = 'expense' AND code = %s",
         (code,),
@@ -542,15 +559,16 @@ def validate_memory_tool(name, args):
 def validate_commitment_tool(name, args):
     check_arguments(name, args)
     if name == "create_bill":
+        title = commitment_title(args["title"])
         return {
             "kind": "bill",
-            "title": commitment_title(args["title"]),
+            "title": title,
             "amount": commitment_amount(args["amount"], "amount"),
             "total_amount": None,
             "months": None,
             "due_day": commitment_due_day(args["due_day"]),
             "start_date": commitment_start(args["start_date"]),
-            "category": commitment_category(args["category_code"]),
+            "category": commitment_category(args["category_code"], title),
         }
     if name == "create_installment":
         title = commitment_title(args["title"])
@@ -558,7 +576,7 @@ def validate_commitment_tool(name, args):
         months = commitment_months(args["months"])
         due_day = commitment_due_day(args["due_day"])
         start = commitment_start(args["start_date"])
-        category = commitment_category(args["category_code"])
+        category = commitment_category(args["category_code"], title)
         if total < months:
             raise ToolError("total_amount must be at least months")
         return {

@@ -18,6 +18,8 @@ AMOUNT_ASK_BODY = "金額を教えてください。"
 AMOUNT_WRONG_BODY = "その金額はメッセージにありません。金額を数字でもう一度教えてください。"
 DATE_WRONG_BODY = "その日付では記録できません。いつの記録かもう一度教えてください。"
 INVALID_BODY = "うまく理解できませんでした。金額と日付をもう一度教えてください。"
+STALE_DATE_BODY = "初回の日付が変わりました。支払い予定をもう一度送ってください。"
+STALE_CATEGORY_BODY = "カテゴリが変わりました。支払い予定をもう一度送ってください。"
 
 SYSTEM = (
     "あなたは個人のお金管理アプリ「Snap & Track」の中のアシスタントです。"
@@ -28,6 +30,7 @@ SYSTEM = (
     "合計や履歴の質問には query_money か search_history を使ってください。"
     "お金を記録する話か、質問か、覚えておく話かを見分けてください。"
     "カテゴリは次のコードだけを使います: expense=food,transport,daily,social,utility,other / income=salary,support,other_income。"
+    "家賃の支払い予定ではタイトルに「家賃」または「賃料」を残し、カテゴリは other を使ってください。"
     "雑談やお金と関係ない質問には、お金の記録を手伝うことだけできると短く答えてください。"
     "返答は日本語で、1〜2文の短い文にしてください。"
 )
@@ -404,7 +407,9 @@ def prepare_record(text, turn_day, name, args):
 
 
 def creation_message(name, args, normalized):
-    first_due = commitment_store.first_due_date(normalized["start_date"], normalized["due_day"])
+    effective_start, first_due = commitment_store.new_schedule_dates(
+        normalized["start_date"], normalized["due_day"], commitment_store.today_jst()
+    )
     total = normalized["total_amount"] if normalized["kind"] == "installment" else normalized["amount"]
     preview = {
         "kind": normalized["kind"],
@@ -412,7 +417,7 @@ def creation_message(name, args, normalized):
         "amount": total,
         "months": normalized["months"],
         "due_day": normalized["due_day"],
-        "start_date": normalized["start_date"].isoformat(),
+        "start_date": effective_start.isoformat(),
         "first_due_date": first_due.isoformat(),
         "first_due_date_label": jp_date(first_due),
         "schedule_label": schedule_label(normalized["kind"], normalized["due_day"], normalized["months"]),
@@ -513,7 +518,24 @@ def update_message(cur, user_id, message_id, body, payload):
         raise commitment_store.CommitmentError("proposal update failed")
 
 
+def parse_expected_first_due(preview):
+    if not isinstance(preview, dict):
+        return None
+    raw_due = preview.get("first_due_date")
+    if not isinstance(raw_due, str) or not toolbox.ISO_DAY.fullmatch(raw_due):
+        return None
+    try:
+        return date.fromisoformat(raw_due)
+    except ValueError:
+        return None
+
+
 def confirm_creation(cur, user_id, message_id, payload):
+    preview = payload.get("preview")
+    expected_first_due = parse_expected_first_due(preview)
+    if expected_first_due is None:
+        update_message(cur, user_id, message_id, STALE_DATE_BODY, {"type": "error", "code": "stale"})
+        return None
     try:
         normalized = toolbox.validate(payload["tool"], dict(payload.get("raw_args") or {}))
     except toolbox.ToolError as exc:
@@ -524,6 +546,9 @@ def confirm_creation(cur, user_id, message_id, payload):
             "支払い予定を作成できませんでした。内容をもう一度教えてください。",
             {"type": "error", "code": "invalid", "detail": str(exc)},
         )
+        return None
+    if preview.get("category") != normalized["category"]["category_name"]:
+        update_message(cur, user_id, message_id, STALE_CATEGORY_BODY, {"type": "error", "code": "stale"})
         return None
     spec = {
         "kind": normalized["kind"],
@@ -537,8 +562,13 @@ def confirm_creation(cur, user_id, message_id, payload):
         "category_name": normalized["category"]["category_name"],
     }
     try:
-        created = commitment_store.create_commitment(cur, user_id, spec)
+        created = commitment_store.create_commitment(
+            cur, user_id, spec, expected_first_due=expected_first_due
+        )
     except commitment_store.CommitmentError as exc:
+        if str(exc) == "first due date changed":
+            update_message(cur, user_id, message_id, STALE_DATE_BODY, {"type": "error", "code": "stale"})
+            return None
         update_message(
             cur,
             user_id,
