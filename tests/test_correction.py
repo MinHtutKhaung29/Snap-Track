@@ -448,6 +448,91 @@ class CorrectionTest(unittest.TestCase):
         ok = tools.validate("correct_expense", {"fields": ["source"], "source": "  スタバ  "})
         self.assertEqual(ok["source"], "スタバ")
 
+    def test_no_tool_correction_text_never_claims_success(self):
+        uid = self.new_user("notool")
+        saved = self.save_initial_expense(uid, amount=850, source="ランチ", category_code="food")
+        card_id = saved["reply_message_id"]
+        txn_id = saved["txn_id"]
+
+        with provider({"calls": [], "text": "900円に修正しました。"}):
+            res = service.handle_turn(uid, "金額が違う", self.next_key())
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["type"], "text")
+        self.assertIsNone(res.get("refresh_message_id"))
+        reply = message_row(res["reply_message_id"])
+        self.assertNotIn("修正しました", reply["body"])
+        self.assertEqual(reply["body"], "新しい金額を教えてください。")
+        self.assertEqual(
+            reply["payload"].get("correction_request"),
+            {"message_id": card_id, "txn_id": txn_id, "fields": ["amount"]},
+        )
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(int(txn_row(txn_id)["amount"]), 850)
+
+    def test_question_then_answer_patches_same_txn(self):
+        uid = self.new_user("qna")
+        saved = self.save_initial_expense(uid, amount=850, source="ランチ", category_code="food")
+        card_id = saved["reply_message_id"]
+        txn_id = saved["txn_id"]
+
+        with provider({"calls": [], "text": "直しました"}):
+            ask_amt = service.handle_turn(uid, "金額が違う", self.next_key())
+        self.assertEqual(
+            message_row(ask_amt["reply_message_id"])["payload"].get("correction_request"),
+            {"message_id": card_id, "txn_id": txn_id, "fields": ["amount"]},
+        )
+        with provider({"calls": [], "text": ""}):
+            ans_amt = service.handle_turn(uid, "920円", self.next_key())
+        self.assertTrue(ans_amt["ok"])
+        self.assertEqual(ans_amt["refresh_message_id"], card_id)
+        self.assertEqual(ans_amt["txn_id"], txn_id)
+        self.assertEqual(message_row(ans_amt["reply_message_id"])["body"], "記録を直しました。")
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(int(txn_row(txn_id)["amount"]), 920)
+        self.assertEqual(message_row(card_id)["payload"]["txn"]["amount"], 920)
+
+        with provider({"calls": [], "text": ""}):
+            ask_cat = service.handle_turn(uid, "カテゴリが違う", self.next_key())
+        self.assertEqual(
+            message_row(ask_cat["reply_message_id"])["payload"].get("correction_request"),
+            {"message_id": card_id, "txn_id": txn_id, "fields": ["category_code"]},
+        )
+        with provider({"calls": [], "text": ""}):
+            ans_cat = service.handle_turn(uid, "日用品", self.next_key())
+        self.assertTrue(ans_cat["ok"])
+        self.assertEqual(ans_cat["refresh_message_id"], card_id)
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(txn_row(txn_id)["category_code"], "daily")
+        self.assertEqual(message_row(card_id)["payload"]["txn"]["category"], "日用品")
+
+        with provider({"calls": [], "text": ""}):
+            ask_src = service.handle_turn(uid, "店名が間違い", self.next_key())
+        self.assertEqual(
+            message_row(ask_src["reply_message_id"])["payload"].get("correction_request"),
+            {"message_id": card_id, "txn_id": txn_id, "fields": ["source"]},
+        )
+        with provider({"calls": [], "text": ""}):
+            ans_src = service.handle_turn(uid, "ドトール", self.next_key())
+        self.assertTrue(ans_src["ok"])
+        self.assertEqual(ans_src["refresh_message_id"], card_id)
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(txn_row(txn_id)["source"], "ドトール")
+        self.assertEqual(message_row(card_id)["payload"]["txn"]["source"], "ドトール")
+
+    def test_bare_amount_without_request_still_inserts(self):
+        uid = self.new_user("bare")
+        first = self.save_initial_expense(uid, amount=850, source="ランチ", category_code="food")
+
+        with provider(record_call(920, source="コーヒー")):
+            second = service.handle_turn(uid, "920円", self.next_key())
+        self.assertTrue(second["ok"])
+        self.assertEqual(second["type"], "saved")
+        self.assertIsNone(second.get("refresh_message_id"))
+        self.assertNotEqual(second["txn_id"], first["txn_id"])
+        self.assertEqual(count_txns(uid), 2)
+        self.assertEqual(int(txn_row(first["txn_id"])["amount"]), 850)
+        self.assertEqual(int(txn_row(second["txn_id"])["amount"]), 920)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

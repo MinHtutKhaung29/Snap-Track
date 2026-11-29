@@ -25,6 +25,7 @@ CORRECTION_ACK_BODY = "記録を直しました。"
 CORRECTION_NOT_FOUND_BODY = "直せる記録が見つかりませんでした。"
 CORRECTION_SAME_AMOUNT_BODY = "現在の金額と同じです。新しい金額を教えてください。"
 CORRECTION_INVALID_BODY = "修正内容を確認できませんでした。もう一度教えてください。"
+CORRECTION_ASK_BODY = "直す項目（金額・店名・カテゴリ）と新しい値を教えてください。"
 
 CORRECTION_MISSING_QUESTION = {
     "amount": "新しい金額を教えてください。",
@@ -400,7 +401,12 @@ def finish_turn(user_id, anchor, outcome):
         elif outcome["kind"] == "correct":
             patch = outcome["patch"]
             target = find_correction_target_in_cursor(cur, user_id, for_update=True)
-            if target is None:
+            pinned_msg = outcome.get("target_message_id")
+            pinned_txn = outcome.get("target_txn_id")
+            if target is None or (
+                pinned_msg is not None
+                and (target["message_id"] != pinned_msg or target["txn"]["txn_id"] != pinned_txn)
+            ):
                 body = CORRECTION_NOT_FOUND_BODY
                 reply = {"type": "text"}
             elif "amount" in patch["fields"] and patch["amount"] == int(target["txn"]["amount"]):
@@ -472,15 +478,141 @@ def is_correction_text(text):
     return has_field and has_verb
 
 
-def correction_field_hint(text):
+def correction_fields_hint(text):
     cleaned = toolbox.normalize(text)
+    fields = []
     if "金額" in cleaned or re.search(r"\bamount\b", cleaned, re.IGNORECASE):
-        return "amount"
+        fields.append("amount")
     if "店名" in cleaned or "お店" in cleaned or re.search(r"\bshop\b", cleaned, re.IGNORECASE):
-        return "source"
+        fields.append("source")
     if "分類" in cleaned or "カテゴリ" in cleaned or re.search(r"\bcategory\b", cleaned, re.IGNORECASE):
-        return "category_code"
+        fields.append("category_code")
+    return fields
+
+
+def correction_question_reply(target, fields):
+    wanted = [field for field in fields if field in toolbox.CORRECTION_FIELDS]
+    if len(wanted) == 1:
+        body = CORRECTION_MISSING_QUESTION[wanted[0]]
+    else:
+        body = CORRECTION_ASK_BODY
+    payload = {
+        "type": "text",
+        "correction_request": {
+            "message_id": target["message_id"],
+            "txn_id": target["txn"]["txn_id"],
+            "fields": wanted or list(toolbox.CORRECTION_FIELDS),
+        },
+    }
+    return {"kind": "reply", "body": body, "payload": payload}
+
+
+def last_correction_request(user_id):
+    row = db.fetch_one(
+        "SELECT message_id, payload FROM chat_message "
+        "WHERE user_id = %s AND role = 'assistant' ORDER BY message_id DESC LIMIT 1",
+        (user_id,),
+    )
+    if row is None:
+        return None
+    req = message_payload(row).get("correction_request")
+    if not isinstance(req, dict):
+        return None
+    if not toolbox.is_int(req.get("message_id")) or not toolbox.is_int(req.get("txn_id")):
+        return None
+    fields = req.get("fields")
+    if not isinstance(fields, list) or not fields:
+        return None
+    if any(not isinstance(field, str) or field not in toolbox.CORRECTION_FIELDS for field in fields):
+        return None
+    return req
+
+
+def match_expense_category_code(text):
+    cleaned = toolbox.normalize(text).strip()
+    if not cleaned:
+        return None
+    rows = db.fetch_all("SELECT code, category_name FROM categories WHERE kind = 'expense'")
+    lowered = cleaned.casefold()
+    exact = []
+    contained = []
+    for row in rows:
+        code = row["code"]
+        name = toolbox.normalize(row["category_name"])
+        if lowered == code.casefold() or cleaned == name:
+            exact.append(code)
+        elif name in cleaned or re.search(r"\b" + re.escape(code) + r"\b", cleaned, re.IGNORECASE):
+            contained.append(code)
+    if len(exact) == 1:
+        return exact[0]
+    if len(contained) == 1:
+        return contained[0]
     return None
+
+
+def prepare_correction_answer(user_id, text, req):
+    target = find_correction_target(user_id)
+    if (
+        target is None
+        or target["message_id"] != req["message_id"]
+        or target["txn"]["txn_id"] != req["txn_id"]
+    ):
+        return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
+    fields = req["fields"]
+    args = {}
+    chosen = []
+    if len(fields) == 1:
+        field = fields[0]
+        if field == "amount":
+            explicit, loose = toolbox.money_tokens(text)
+            allowed = explicit if explicit else loose
+            if len(allowed) != 1:
+                return correction_question_reply(target, fields)
+            chosen.append("amount")
+            args["amount"] = next(iter(allowed))
+        elif field == "category_code":
+            code = match_expense_category_code(text)
+            if code is None:
+                return correction_question_reply(target, fields)
+            chosen.append("category_code")
+            args["category_code"] = code
+        elif field == "source":
+            chosen.append("source")
+            args["source"] = text
+    else:
+        if "amount" in fields:
+            explicit, loose = toolbox.money_tokens(text)
+            allowed = explicit if explicit else loose
+            if len(allowed) == 1:
+                chosen.append("amount")
+                args["amount"] = next(iter(allowed))
+        if "category_code" in fields:
+            code = match_expense_category_code(text)
+            if code is not None:
+                chosen.append("category_code")
+                args["category_code"] = code
+        if not chosen and "source" in fields:
+            chosen.append("source")
+            args["source"] = text
+    if not chosen:
+        return correction_question_reply(target, fields)
+    args["fields"] = chosen
+    try:
+        normalized = toolbox.validate("correct_expense", args)
+    except toolbox.ToolError:
+        return correction_question_reply(target, fields)
+    if "amount" in normalized["fields"] and normalized["amount"] == int(target["txn"]["amount"]):
+        return {
+            "kind": "reply",
+            "body": CORRECTION_SAME_AMOUNT_BODY,
+            "payload": {"type": "error", "code": "amount_unchanged"},
+        }
+    return {
+        "kind": "correct",
+        "patch": normalized,
+        "target_message_id": target["message_id"],
+        "target_txn_id": target["txn"]["txn_id"],
+    }
 
 
 def find_correction_target_in_cursor(cur, user_id, for_update=False):
@@ -527,12 +659,13 @@ def find_correction_target(user_id):
         return find_correction_target_in_cursor(cur, user_id, for_update=False)
 
 
-def missing_correction_question(fields, args):
+def missing_correction_fields(fields, args):
+    missing = []
     for field in fields:
         value = args.get(field)
         if value is None or (isinstance(value, str) and not value.strip()):
-            return CORRECTION_MISSING_QUESTION[field]
-    return None
+            missing.append(field)
+    return missing
 
 
 def prepare_correction(user_id, text, args):
@@ -552,9 +685,9 @@ def prepare_correction(user_id, text, args):
     allowed = set(fields) | {"fields"}
     if any(key not in allowed for key in args):
         return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
-    question = missing_correction_question(fields, args)
-    if question:
-        return {"kind": "reply", "body": question, "payload": {"type": "text"}}
+    missing = missing_correction_fields(fields, args)
+    if missing:
+        return correction_question_reply(target, missing)
     if "amount" in fields:
         error = toolbox.record_amount_error(args.get("amount"), text)
         if error:
@@ -569,23 +702,28 @@ def prepare_correction(user_id, text, args):
             "body": CORRECTION_SAME_AMOUNT_BODY,
             "payload": {"type": "error", "code": "amount_unchanged"},
         }
-    return {"kind": "correct", "patch": normalized}
+    return {
+        "kind": "correct",
+        "patch": normalized,
+        "target_message_id": target["message_id"],
+        "target_txn_id": target["txn"]["txn_id"],
+    }
 
 
 def prepare_correction_fallback(user_id, text):
     target = find_correction_target(user_id)
     if target is None:
         return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
-    field = correction_field_hint(text)
-    if field:
-        return {"kind": "reply", "body": CORRECTION_MISSING_QUESTION[field], "payload": {"type": "text"}}
-    return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    return correction_question_reply(target, correction_fields_hint(text))
 
 
 def prepare_turn(user_id, text, turn_day, result):
     if not result["calls"]:
-        if is_correction_text(text) and find_correction_target(user_id) is None:
-            return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
+        req = last_correction_request(user_id)
+        if req is not None:
+            return prepare_correction_answer(user_id, text, req)
+        if is_correction_text(text):
+            return prepare_correction_fallback(user_id, text)
         return {"kind": "reply", "body": result["text"] or INVALID_BODY, "payload": {"type": "text"}}
     call = result["calls"][0]
     name = call.get("name")
