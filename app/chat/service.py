@@ -687,10 +687,10 @@ def confirm_payment(cur, user_id, message_id, payload):
     return saved
 
 
-def save_in_cursor(cur, args, user_id):
+def save_in_cursor(cur, args, user_id, *, source_kind="chat", receipt_id=None):
     cur.execute(
-        "INSERT INTO transactions (user_id, kind, amount, txn_date, category_id, source, memo, source_kind) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s, 'chat')",
+        "INSERT INTO transactions (user_id, kind, amount, txn_date, category_id, source, memo, receipt_id, source_kind) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
             user_id,
             args["kind"],
@@ -699,6 +699,8 @@ def save_in_cursor(cur, args, user_id):
             args["category"]["category_id"],
             args["source"],
             args["memo"],
+            receipt_id,
+            source_kind,
         ),
     )
     return {

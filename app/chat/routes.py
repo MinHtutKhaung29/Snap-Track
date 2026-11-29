@@ -98,6 +98,7 @@ def chat_page(request: Request):
             "today": tools.today_jst(),
             "csrf_token": csrf.issue_token(request),
             "turn_key": service.new_turn_key(),
+            "upload_key": service.new_turn_key(),
             "draft": service.recoverable_draft(uid),
         },
     )

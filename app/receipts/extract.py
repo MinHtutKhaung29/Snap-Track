@@ -1,9 +1,16 @@
 import base64
 import json
 import os
+import re
+from datetime import datetime
 
+from app.chat import tools as toolbox
 from app.receipts.storage import absolute_path
 from app.shared import ai
+
+ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
+MAX_AMOUNT = 10_000_000
+MIN_YEAR = 2000
 
 SYSTEM = (
     "You read payment evidence for a Japanese personal expense tracker. "
@@ -32,8 +39,11 @@ PROMPT = (
     "- category_code: exactly one of food, transport, daily, social, utility, other.\n"
     "- is_payment: true when the image shows money the user actually paid. "
     "A receipt, a payment screenshot, a transfer confirmation are true. "
-    "A shopping cart before payment, a price list, a menu, a bank balance, or a chat message is false.\n"
-    "- If several different payments appear, use the largest single completed one and say so in note.\n"
+    "If the image is not money the user paid, such as a shopping cart before payment, a price list, "
+    "a menu, a bank balance, an unpaid invoice, or a chat message, is_payment is false.\n"
+    "- single_payment: true only when the image shows one single completed payment. "
+    "If several different payments appear, single_payment is false and amount is null. "
+    "Never pick one payment out of several.\n"
     "Return null for any field you cannot read. Never invent a digit."
 )
 
@@ -43,6 +53,7 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "is_payment": {"type": "boolean"},
+        "single_payment": {"type": "boolean"},
         "evidence_type": {"type": "string", "enum": ["receipt", "screenshot", "invoice", "other"]},
         "date": {"type": "string", "nullable": True},
         "source": {"type": "string", "nullable": True},
@@ -50,8 +61,44 @@ SCHEMA = {
         "category_code": {"type": "string", "enum": CATEGORY_CODES},
         "note": {"type": "string", "nullable": True},
     },
-    "required": ["is_payment", "evidence_type", "date", "source", "amount", "category_code"],
+    "required": [
+        "is_payment",
+        "single_payment",
+        "evidence_type",
+        "date",
+        "source",
+        "amount",
+        "category_code",
+    ],
 }
+
+
+def photo_gate(extracted):
+    if not isinstance(extracted, dict):
+        return False, "invalid"
+    if extracted.get("is_payment") is not True:
+        return False, "not_payment"
+    if extracted.get("single_payment") is not True:
+        return False, "multi_payment"
+    amount = extracted.get("amount")
+    if amount is None:
+        return False, "missing_amount"
+    if not isinstance(amount, int) or isinstance(amount, bool):
+        return False, "invalid_amount"
+    if not 1 <= amount <= MAX_AMOUNT:
+        return False, "invalid_amount"
+    raw_date = extracted.get("date")
+    if not isinstance(raw_date, str) or ISO_DAY.fullmatch(raw_date) is None:
+        return False, "invalid_date"
+    try:
+        parsed = datetime.strptime(raw_date, "%Y-%m-%d").date()
+    except ValueError:
+        return False, "invalid_date"
+    if parsed.year < MIN_YEAR:
+        return False, "invalid_date"
+    if parsed > toolbox.today_jst():
+        return False, "future_date"
+    return True, "ok"
 
 
 def read_receipt(relative_path):

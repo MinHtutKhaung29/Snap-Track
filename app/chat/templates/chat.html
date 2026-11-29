@@ -36,6 +36,7 @@
   <div class="composer-inner">
     <form method="post" action="/receipts/upload" enctype="multipart/form-data" class="cam">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_key" value="{{ upload_key }}">
       <label class="cam-btn" title="レシートを撮る" aria-label="レシートを撮る">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>
         <input type="file" name="photo" accept="image/*" capture="environment" onchange="this.form.submit()">
