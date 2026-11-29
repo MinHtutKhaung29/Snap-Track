@@ -1,4 +1,5 @@
 import http.cookiejar
+import json
 import os
 import re
 import sys
@@ -6,8 +7,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+sys.stdout.reconfigure(errors="backslashreplace")
 
 from app.shared import db
 
@@ -116,19 +119,24 @@ def main():
     status, html = post(op, "/chat", {"message": "先週の金曜 ランチ 1200円", "csrf_token": token})
     _, page = get(op, "/chat")
     after = txn_count(uid)
+    row = last_txn(uid)
     record(
-        "inferred date asks before saving",
-        after == before and "この内容で記録しますか" in page and "保存する" in page,
-        "rows " + str(before) + "->" + str(after),
+        "inferred date saves right away",
+        status == 303 and after == before + 1 and row["amount"] == 1200,
+        "rows " + str(before) + "->" + str(after) + " amount=" + str(row["amount"] if row else None),
     )
-
-    m = re.search(r'action="/chat/confirm/(\d+)"', page)
-    if m:
-        status, html = post(op, "/chat/confirm/" + m.group(1), {"csrf_token": csrf_of(page)})
-        after_confirm = txn_count(uid)
-        record("confirm saves the row", after_confirm == before + 1, "rows=" + str(after_confirm))
-    else:
-        record("confirm saves the row", False, "no confirm button found")
+    record(
+        "the saved card offers undo and no confirm action",
+        "取り消す" in page and "この内容で記録しますか" not in page and 'action="/chat/confirm/' not in page,
+    )
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    record(
+        "the inferred date lands in last week",
+        row is not None and week_start <= row["txn_date"] <= week_end,
+        "date=" + str(row["txn_date"] if row else None) + " window=" + str(week_start) + ".." + str(week_end),
+    )
 
     first = db.fetch_one(
         "SELECT txn_id FROM transactions WHERE user_id = %s AND amount = 850 ORDER BY txn_id LIMIT 1", (uid,)
@@ -143,11 +151,26 @@ def main():
 
     status, html = post(op, "/chat", {"message": "今月の食費いくら?", "csrf_token": token})
     _, page = get(op, "/chat")
-    tail = page.split("合計")[-1][:24]
+    answer = page.split("合計")[-1]
+    window = re.search(r"(\d{4}-\d{2}-\d{2})\s*〜\s*(\d{4}-\d{2}-\d{2})", answer)
+    shown = re.search(r"¥([\d,]+)", answer)
+    expected = None
+    if window and shown:
+        total = db.fetch_one(
+            "SELECT COALESCE(SUM(amount), 0) AS total FROM transactions WHERE user_id = %s "
+            "AND deleted_at IS NULL AND kind = 'expense' AND txn_date BETWEEN %s AND %s",
+            (uid, window.group(1), window.group(2)),
+        )
+        expected = int(total["total"])
     record(
-        "query answers with the correct total",
-        "合計" in page and "1,200" in page and "850" not in page.split("合計")[-1][:200],
-        "answer contains 1,200 and not the undone 850",
+        "query answers with the total for the range it shows",
+        window is not None
+        and shown is not None
+        and expected == int(shown.group(1).replace(",", ""))
+        and window.group(1) <= str(today) <= window.group(2),
+        "range=" + (window.group(0) if window else "none")
+        + " shown=" + (shown.group(1) if shown else "none")
+        + " expected=" + str(expected),
     )
 
     _, page = get(op, "/chat")
@@ -170,6 +193,20 @@ def main():
         "history search answers with the store and amount",
         status == 303 and "コンビニ" in reply and "400" in reply,
         "reply=" + reply[:60].replace("\n", " "),
+    )
+
+    db.execute(
+        "INSERT INTO chat_message (user_id, role, body, payload) VALUES (%s, 'assistant', %s, %s)",
+        (
+            uid,
+            "ランチ 850円（保存待ち）",
+            json.dumps({"type": "proposal", "status": "pending", "preview": {"amount": 850}}, ensure_ascii=False),
+        ),
+    )
+    _, page = get(op, "/chat")
+    record(
+        "an old pending proposal renders as unsaved text",
+        "この記録は保存されていません" in page and "保存する" not in page and 'action="/chat/confirm/' not in page,
     )
 
     passed = sum(1 for _, p, _ in results if p)

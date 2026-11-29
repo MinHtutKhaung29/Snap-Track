@@ -34,14 +34,15 @@ A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and se
 
 | Input | Server check before any write |
 |---|---|
-| Chat, amount and a date token present in the text | the digits must appear literally in the normalised user message, and a date token must match (`今日`, `昨日`, `YYYY-MM-DD`, `M月D日`, `M/D`) → **auto-commit** + undo card |
-| Chat, amount present but no date token, or a relative date (`先週`, `来月`) | **confirm card** with the resolved date |
-| Chat, amount absent | ask a short question. Never default |
+| Chat, amount and an explicit date token in the text | the digits must appear in the normalised user message, and the token must resolve (`今日`, `昨日`, `おととい`, `YYYY-MM-DD`, `M月D日`, `M/D`) → **auto-commit** + undo card |
+| Chat, amount present, date missing or inferred (`先週`, or a model-supplied date) | **auto-commit** with the resolved date — the previous Monday–Sunday for `先週`, otherwise the turn day — + undo card. No confirm card |
+| Chat, amount absent, or a number that is not in the message | ask a short question, or explain that nothing was saved. Never default |
+| Chat, the only date cue points forward (`来月`) | no record, one short explanation |
 | Photo | **swipe card**, always. The chat model never receives images |
 
-Mechanics: the message is NFKC-normalised and its digits extracted; the proposed amount must be present in that digit string, otherwise the tool call is rejected and re-asked once. This is a string check, not a model self-report — that is the whole point.
+Mechanics: the message is NFKC-normalised and its digits extracted; the proposed amount must appear as a whole token in that digit string, otherwise the tool call is rejected and re-asked once. This is a string check, not a model self-report — that is the whole point.
 
-Three nets on top: every save is undoable for 24 h (`deleted_at`), every row records `source_kind`, and the confirm endpoint locks the pending row (`SELECT … FOR UPDATE`) so a double-tap cannot write twice.
+Three nets on top: every save is undoable for 24 h (`deleted_at`), every row records `source_kind`, and every send carries a turn key, so a retried or replayed send returns its first result instead of writing a second row (`SELECT … FOR UPDATE` on the turn anchor). Ordinary expense and income records never ask for confirmation; commitment changes and receipt review still do.
 
 ---
 

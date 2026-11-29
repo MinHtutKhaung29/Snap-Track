@@ -1,6 +1,6 @@
 {% set p = m.payload %}
 {% if p and p.type == "commitment_payment" and p.status == "pending" %}
-<div class="msg bot entry pending">
+<div class="msg bot entry pending" data-message-id="{{ m.message_id }}">
   <div class="label">この支払いを記録しますか？</div>
   <div class="amt">−¥{{ "{:,}".format(p.preview.amount) }}</div>
   <div class="meta"><span>{{ p.preview.title }}</span><span class="sub">{{ p.preview.due_date_label }}</span></div>
@@ -17,7 +17,7 @@
   </div>
 </div>
 {% elif p and p.type == "commitment_proposal" and p.status == "pending" %}
-<div class="msg bot entry pending">
+<div class="msg bot entry pending" data-message-id="{{ m.message_id }}">
   <div class="label">この支払い予定を作りますか？</div>
   <div class="amt">¥{{ "{:,}".format(p.preview.amount) }}</div>
   <div class="meta"><span>{{ p.preview.title }}</span><span class="cat"><i></i>{{ p.preview.category }}</span></div>
@@ -35,12 +35,12 @@
   </div>
 </div>
 {% elif p and p.type == "commitment" and p.commitment %}
-<div class="msg bot entry">
+<div class="msg bot entry" data-message-id="{{ m.message_id }}">
   <div class="amt">¥{{ "{:,}".format(p.commitment.amount) }}</div>
   <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
   <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">初回 {{ p.commitment.next_due_date_label }}</span></div>
   <a class="more" href="/commitments">支払い予定を見る</a>
 </div>
 {% else %}
-<div class="msg bot"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+<div class="msg bot" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
 {% endif %}

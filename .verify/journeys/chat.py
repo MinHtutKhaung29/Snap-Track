@@ -1,4 +1,5 @@
 import _common as v
+from datetime import date, timedelta
 
 
 def flow(page):
@@ -32,28 +33,38 @@ def flow(page):
 
     before = len(rows)
     v.send(page, "先週の金曜 ランチ 1200円")
-    after = v.db().fetch_all("SELECT txn_id FROM transactions WHERE user_id = %s AND deleted_at IS NULL", (uid,))
+    live = v.db().fetch_all(
+        "SELECT amount, txn_date FROM transactions WHERE user_id = %s AND deleted_at IS NULL ORDER BY txn_id",
+        (uid,),
+    )
     v.record(
-        "inferred date writes nothing until confirmed",
-        len(after) == before,
-        "rows " + str(before) + "->" + str(len(after)),
+        "inferred date saves without asking",
+        len(live) == before + 1 and any(int(row["amount"]) == 1200 for row in live),
+        "rows " + str(before) + "->" + str(len(live)),
     )
-    v.record("confirmation card is shown", "この内容で記録しますか" in page.content())
-    v.shot(page, "02-chat-proposal.png")
-
-    page.locator("text=保存する").first.click()
-    page.wait_for_load_state("networkidle", timeout=60000)
-    page.wait_for_timeout(400)
-    confirmed = v.db().fetch_all(
-        "SELECT amount FROM transactions WHERE user_id = %s AND deleted_at IS NULL", (uid,)
+    body = page.content()
+    v.record(
+        "the saved card offers undo and no confirm action",
+        "取り消す" in body and "この内容で記録しますか" not in body and "/chat/confirm/" not in body,
     )
-    v.record("confirm writes the row", len(confirmed) == before + 1, "rows=" + str(len(confirmed)))
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday() + 7)
+    week_end = week_start + timedelta(days=6)
+    dated = [row for row in live if int(row["amount"]) == 1200]
+    v.record(
+        "the inferred date lands in last week",
+        len(dated) == 1 and week_start <= dated[0]["txn_date"] <= week_end,
+        "date=" + str(dated[0]["txn_date"] if dated else None) + " window=" + str(week_start) + ".." + str(week_end),
+    )
+    v.shot(page, "02-chat-inferred-saved.png")
 
     page.locator("text=取り消す").first.click()
     page.wait_for_load_state("networkidle", timeout=60000)
     page.wait_for_timeout(400)
-    live = v.db().fetch_all("SELECT txn_id FROM transactions WHERE user_id = %s AND deleted_at IS NULL", (uid,))
-    v.record("undo soft-deletes", len(live) == len(confirmed) - 1, "live rows=" + str(len(live)))
+    after_undo = v.db().fetch_all(
+        "SELECT txn_id FROM transactions WHERE user_id = %s AND deleted_at IS NULL", (uid,)
+    )
+    v.record("undo soft-deletes", len(after_undo) == len(live) - 1, "live rows=" + str(len(after_undo)))
     v.shot(page, "03-chat-undone.png")
 
     v.send(page, "今月の食費いくら？")
