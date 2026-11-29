@@ -193,24 +193,46 @@ DATE_TOKENS = [
     r"(?<!\d)\d{1,2}/\d{1,2}(?!\d)",
 ]
 
-NON_MONEY_TAIL = re.compile(r"(?:%|％|個|本|枚|時|分|回|件|人|歳|年|か月|日|割|g|kg|ml|L)")
+NON_MONEY_TAIL = re.compile(r"\s*(?:%|％|個|本|枚|時|分|回|件|人|歳|年|月|か月|ヶ月|週間|週|日|割|kg|g|ml|L)")
 
-MONEY_TOKEN = re.compile(r"(¥|￥)?\s*(\d+)\s*(円)?")
+NUMBER_RUN = re.compile(r"(?<![\d.,])(\d[\d.,]*)(?!\d)")
+
+GROUPED_NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+")
+
+NEGATIVE_MARKS = "-\u2212\u25b2\u25b3"
+
+YEN_MARKS = "¥￥"
+
+
+def amount_run_value(run):
+    run = run.rstrip(".,")
+    if not run or "." in run:
+        return None
+    if "," in run:
+        if not GROUPED_NUMBER.fullmatch(run):
+            return None
+        run = run.replace(",", "")
+    value = int(run)
+    return value if 0 < value <= MAX_AMOUNT else None
 
 
 def money_tokens(text):
-    cleaned = normalize(text).replace(",", "").replace("，", "")
+    cleaned = normalize(text)
     for pattern in DATE_TOKENS:
         cleaned = re.sub(pattern, " ", cleaned)
     explicit = set()
     loose = set()
-    for match in MONEY_TOKEN.finditer(cleaned):
-        value = int(match.group(2))
-        tail = cleaned[match.end() : match.end() + 2]
-        if NON_MONEY_TAIL.match(tail):
+    for match in NUMBER_RUN.finditer(cleaned):
+        value = amount_run_value(match.group(1))
+        if value is None:
+            continue
+        prefix = cleaned[: match.start()].rstrip()
+        if prefix and prefix[-1] in NEGATIVE_MARKS:
+            continue
+        if NON_MONEY_TAIL.match(cleaned[match.end() : match.end() + 3]):
             continue
         loose.add(value)
-        if match.group(1) or match.group(3):
+        if (prefix and prefix[-1] in YEN_MARKS) or cleaned[match.end() : match.end() + 2].strip().startswith("円"):
             explicit.add(value)
     return explicit, loose
 
@@ -219,9 +241,130 @@ EXPLICIT_DATE = re.compile(
     r"(\d{4}-\d{1,2}-\d{1,2})|(\d{1,2}月\d{1,2}日)|(\b\d{1,2}/\d{1,2}\b)|(今日|きょう|昨日|きのう|おととい)"
 )
 
+FULL_DATE = re.compile(r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)")
+
+JP_FULL_DATE = re.compile(r"(?<!\d)(\d{4})年(\d{1,2})月(\d{1,2})日")
+
+MONTH_DAY = re.compile(r"(?<!\d)(\d{1,2})月(\d{1,2})日")
+
+SLASH_DAY = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})(?!\d)")
+
+LAST_WEEK = re.compile(r"先週")
+
+FUTURE_CUE = re.compile(r"来月|再来月|来週|来年|明日|あした|明後日")
+
+PAST_CUES = (("先々月", 2), ("先月", 1))
+
+RELATIVE_DAYS = (("おととい", 2), ("昨日", 1), ("きのう", 1), ("今日", 0), ("きょう", 0))
+
+PLAUSIBLE_YEAR = 2000
+
 
 def has_explicit_date(text):
     return EXPLICIT_DATE.search(normalize(text)) is not None
+
+
+def recent_month_day(month, day, turn_day):
+    for year in range(turn_day.year, PLAUSIBLE_YEAR - 1, -1):
+        try:
+            candidate = date(year, month, day)
+        except ValueError:
+            continue
+        if candidate <= turn_day:
+            return candidate
+    return None
+
+
+def model_day(value, turn_day):
+    if isinstance(value, datetime):
+        candidate = value.date()
+    elif isinstance(value, date):
+        candidate = value
+    elif isinstance(value, str):
+        try:
+            candidate = datetime.strptime(value.strip(), "%Y-%m-%d").date()
+        except ValueError:
+            return None
+    else:
+        return None
+    if candidate > turn_day or candidate.year < PLAUSIBLE_YEAR:
+        return None
+    return candidate
+
+
+def last_week_range(turn_day):
+    monday = turn_day - timedelta(days=turn_day.isoweekday() - 1)
+    return monday - timedelta(days=7), monday - timedelta(days=1)
+
+
+def explicit_days(text, turn_day):
+    days = set()
+    for pattern in (FULL_DATE, JP_FULL_DATE):
+        for match in pattern.finditer(text):
+            try:
+                candidate = date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            except ValueError:
+                return None
+            if candidate > turn_day or candidate.year < PLAUSIBLE_YEAR:
+                return None
+            days.add(candidate)
+        text = pattern.sub(" ", text)
+    for pattern in (MONTH_DAY, SLASH_DAY):
+        for match in pattern.finditer(text):
+            candidate = recent_month_day(int(match.group(1)), int(match.group(2)), turn_day)
+            if candidate is None:
+                return None
+            days.add(candidate)
+        text = pattern.sub(" ", text)
+    for word, back in RELATIVE_DAYS:
+        if word in text:
+            days.add(turn_day - timedelta(days=back))
+    return days
+
+
+def past_cue_month(text, turn_day):
+    for word, back in PAST_CUES:
+        if word in text:
+            return add_months(turn_day.replace(day=1), -back)
+    return None
+
+
+def resolve_record_date(user_text, proposed_date, turn_day):
+    day = turn_day.date() if isinstance(turn_day, datetime) else turn_day
+    if not isinstance(day, date):
+        day = today_jst()
+    text = normalize(user_text)
+    days = explicit_days(text, day)
+    if days is None:
+        return None
+    if days:
+        return days.pop() if len(days) == 1 else None
+    if LAST_WEEK.search(text):
+        proposed = model_day(proposed_date, day)
+        start, end = last_week_range(day)
+        if proposed is not None and start <= proposed <= end:
+            return proposed
+        return day - timedelta(days=7)
+    if FUTURE_CUE.search(text):
+        return None
+    proposed = model_day(proposed_date, day)
+    target = past_cue_month(text, day)
+    if target is None:
+        return day if proposed is None else proposed
+    if proposed is not None and (proposed.year, proposed.month) == (target.year, target.month):
+        return proposed
+    return None
+
+
+def record_amount_error(amount, user_text):
+    explicit, loose = money_tokens(user_text)
+    allowed = explicit if explicit else loose
+    if not allowed:
+        return "amount_missing"
+    value = whole_yen(amount)
+    if value is None or not 1 <= value <= MAX_AMOUNT or value not in allowed:
+        return "amount_not_in_message"
+    return None
 
 
 def load_categories():
@@ -256,9 +399,8 @@ def parse_date(value):
 
 
 def parse_amount(value):
-    try:
-        amount = int(value)
-    except (TypeError, ValueError):
+    amount = whole_yen(value)
+    if amount is None:
         raise ToolError("amount must be an integer")
     if amount <= 0:
         raise ToolError("amount must be positive")
@@ -276,6 +418,12 @@ def clean_text(value, limit):
 
 def is_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def whole_yen(value):
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return value if is_int(value) else None
 
 
 def add_months(value, months):
