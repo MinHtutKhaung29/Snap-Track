@@ -11,7 +11,7 @@
   <form method="post" action="/undo/{{ p.txn.txn_id }}" class="under">
     <span>記録しました</span>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit">取り消す</button>
+    <button type="submit">元に戻す</button>
   </form>
 </div>
 {% elif p and p.type == "undone" and p.txn %}
