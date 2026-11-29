@@ -718,8 +718,8 @@ def prepare_correction_fallback(user_id, text):
 
 
 def prepare_turn(user_id, text, turn_day, result):
+    req = last_correction_request(user_id)
     if not result["calls"]:
-        req = last_correction_request(user_id)
         if req is not None:
             return prepare_correction_answer(user_id, text, req)
         if is_correction_text(text):
@@ -730,6 +730,8 @@ def prepare_turn(user_id, text, turn_day, result):
     args = call.get("args") or {}
     if name == "correct_expense":
         return prepare_correction(user_id, text, args)
+    if name in ("record_expense", "record_income") and req is not None:
+        return prepare_correction_answer(user_id, text, req)
     if name == "record_expense" and is_correction_text(text):
         return prepare_correction_fallback(user_id, text)
     if name in ("record_expense", "record_income"):
