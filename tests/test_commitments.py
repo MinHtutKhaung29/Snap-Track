@@ -247,9 +247,9 @@ class CommitmentTests(unittest.TestCase):
                 "create_installment",
                 "list_commitments",
                 "mark_paid",
-                "correct_expense",
                 "save_fact",
                 "search_history",
+                "correct_expense",
             ],
         )
         today = toolbox.today_jst()
@@ -751,6 +751,15 @@ class ChatCommitmentFlowTests(unittest.TestCase):
             (user_id,),
         )["message_id"]
 
+    def commitment_row(self, commitment_id):
+        return db.fetch_one(
+            "SELECT paid_count, status, next_due_date FROM commitments WHERE commitment_id = %s",
+            (commitment_id,),
+        )
+
+    def txn_count(self, user_id):
+        return count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (user_id,))
+
     def test_payment_proposal_remains_plain_text_and_typed_payment_saves_and_undoes(self):
         bill = self.make_due_bill(self.user_id, "家賃チャット")
         self.assertEqual(service.propose_payment(self.user_id, {"commitment_id": bill["id"]})["type"], "proposal")
@@ -790,7 +799,10 @@ class ChatCommitmentFlowTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(saved_card["payload"])["type"], "saved")
         self.assertEqual(service.undo_transaction(self.user_id, finished["txn_id"]), "undone")
-        self.assertEqual(self.txn_count(self.user_id), before_txns)
+        gone = db.fetch_one(
+            "SELECT deleted_at FROM transactions WHERE txn_id = %s", (finished["txn_id"],)
+        )
+        self.assertIsNotNone(gone["deleted_at"])
         restored = self.commitment_row(bill["id"])
         self.assertEqual(int(restored["paid_count"]), 0)
         self.assertEqual(restored["next_due_date"], due)
