@@ -21,7 +21,12 @@
   <div class="day"><span>{% if today and day == today %}今日{% elif day %}{{ day.year }}/{{ day.month }}/{{ day.day }}{% else %}このスレッド{% endif %}</span></div>
   {% endif %}
   {% set show_time = not nxt or nxt.role != m.role %}
+  {% set card_type = m.payload.type if m.payload else none %}
+  {% if card_type in ("commitment", "commitment_proposal", "commitment_payment", "commitment_undone") %}
+  {% include "_commitment_msg.html" %}
+  {% else %}
   {% include "_msg.html" %}
+  {% endif %}
   {% endfor %}
   {% if draft %}
   <div class="msg bot status" id="chat-status" role="status"><p>送信できませんでした。もう一度送信できます。</p></div>

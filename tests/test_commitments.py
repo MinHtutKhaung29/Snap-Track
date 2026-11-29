@@ -598,6 +598,12 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertNotIn("/chat/confirm/", body["html"])
         self.assertNotIn("/undo/", body["html"].replace("/chat/commitments/undo/", ""))
 
+        page = self.client.get("/chat")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("¥80,000", page.text)
+        self.assertIn("/chat/commitments/undo/{}".format(reply_id), page.text)
+        self.assertIn("その他", page.text)
+
         reply_row = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (reply_id,))
         commitment_id = json.loads(reply_row["payload"])["commitment"]["id"]
         undo_url = "/chat/commitments/undo/{}".format(reply_id)
