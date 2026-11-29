@@ -138,6 +138,25 @@ def main():
         "date=" + str(row["txn_date"] if row else None) + " window=" + str(week_start) + ".." + str(week_end),
     )
 
+    status, html = post(op, "/chat", {"message": "毎月25日 家賃 80000円", "csrf_token": token})
+    _, page = get(op, "/chat")
+    commitment = db.fetch_one(
+        "SELECT c.commitment_id, c.next_due_date, cat.category_name FROM commitments c "
+        "JOIN categories cat ON cat.category_id = c.category_id WHERE c.user_id = %s "
+        "AND c.status = 'active' ORDER BY c.commitment_id DESC LIMIT 1",
+        (uid,),
+    )
+    record(
+        "a bill with no start date saves at once and files rent under other",
+        status == 303
+        and commitment is not None
+        and commitment["next_due_date"] >= today
+        and commitment["category_name"] == "その他"
+        and "初回" in page
+        and 'action="/chat/confirm/' not in page,
+        "commitment=" + str(commitment),
+    )
+
     first = db.fetch_one(
         "SELECT txn_id FROM transactions WHERE user_id = %s AND amount = 850 ORDER BY txn_id LIMIT 1", (uid,)
     )
