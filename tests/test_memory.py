@@ -85,9 +85,6 @@ check("backwards range is rejected", rejects("search_history", {"keyword": "コ�
 check("invalid date is rejected", rejects("search_history", {"keyword": "コンビニ", "from": "2026-13-01"}))
 check("keyword only is accepted", tools.validate("search_history", {"keyword": "コンビニ"})["from"] is None)
 check("keyword is trimmed", tools.validate("search_history", {"keyword": "  コンビニ "})["keyword"] == "コンビニ")
-check("no confirmation card for save_fact", tools.needs_confirmation("save_fact", {"topic": "currency", "value": "円"}, "円でお願い") is None)
-check("no confirmation card for search_history", tools.needs_confirmation("search_history", {"keyword": "コンビニ"}, "先月なんて言ったっけ?") is None)
-
 user_a = make_user("a")
 user_b = make_user("b")
 try:

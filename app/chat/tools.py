@@ -237,10 +237,6 @@ def money_tokens(text):
     return explicit, loose
 
 
-EXPLICIT_DATE = re.compile(
-    r"(\d{4}-\d{1,2}-\d{1,2})|(\d{1,2}月\d{1,2}日)|(\b\d{1,2}/\d{1,2}\b)|(今日|きょう|昨日|きのう|おととい)"
-)
-
 FULL_DATE = re.compile(r"(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)")
 
 JP_FULL_DATE = re.compile(r"(?<!\d)(\d{4})年(\d{1,2})月(\d{1,2})日")
@@ -258,10 +254,6 @@ PAST_CUES = (("先々月", 2), ("先月", 1))
 RELATIVE_DAYS = (("おととい", 2), ("昨日", 1), ("きのう", 1), ("今日", 0), ("きょう", 0))
 
 PLAUSIBLE_YEAR = 2000
-
-
-def has_explicit_date(text):
-    return EXPLICIT_DATE.search(normalize(text)) is not None
 
 
 def recent_month_day(month, day, turn_day):
@@ -722,19 +714,3 @@ def execute(name, args, user_id):
             "rows": [{"category": r["category"], "total": int(r["total"]), "count": int(r["n"])} for r in rows],
         }
     raise ToolError("unknown tool " + str(name))
-
-
-def needs_confirmation(name, args, user_text):
-    if name == "query_money" or name in MEMORY_TOOLS:
-        return None
-    try:
-        amount = int(args.get("amount"))
-    except (TypeError, ValueError):
-        return "amount_not_in_message"
-    explicit, loose = money_tokens(user_text)
-    allowed = explicit if explicit else loose
-    if amount not in allowed:
-        return "amount_not_in_message"
-    if not has_explicit_date(user_text):
-        return "date_inferred"
-    return None

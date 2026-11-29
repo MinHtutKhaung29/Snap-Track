@@ -11,23 +11,6 @@ if hasattr(sys.stdout, "reconfigure"):
 
 TURN = date(2026, 11, 24)
 
-CASES = [
-    ("今日 ランチ 850円", 850, "2026-11-24", None),
-    ("ランチ 850", 850, "2026-11-24", "date_inferred"),
-    ("1,200円 のランチ", 1200, "2026-11-24", "date_inferred"),
-    ("¥850 コーヒー", 850, "2026-11-24", "date_inferred"),
-    ("今日 3個買って 300円", 300, "2026-11-24", None),
-    ("2025-11-20 ランチ", 2025, "2025-11-20", "amount_not_in_message"),
-    ("今日 10%引きで 999円", 10, "2026-11-24", "amount_not_in_message"),
-    ("今日 3個買って 300円", 3, "2026-11-24", "amount_not_in_message"),
-    ("11/20 ランチ 900円", 900, "2026-11-20", None),
-    ("先週 ランチ 1200円", 1200, "2026-11-17", "date_inferred"),
-    ("今月 ランチ 1200円", 1200, "2026-11-10", "date_inferred"),
-    ("11月20日 ランチ 900円", 900, "2026-11-20", None),
-    ("１２月１日 ランチ ８５０円", 850, "2026-12-01", None),
-    ("2026-11-20 ランチ 900円", 900, "2026-11-20", None),
-]
-
 AMOUNT_CASES = [
     ("今日 ランチ 850円", 850, None),
     ("ランチ 850", 850, None),
@@ -108,7 +91,7 @@ DATE_CASES = [
 
 passed = 0
 failed = []
-total = len(CASES) + 1 + len(AMOUNT_CASES) + len(DATE_CASES)
+total = len(AMOUNT_CASES) + len(DATE_CASES)
 
 
 def check(label, got, want):
@@ -119,13 +102,6 @@ def check(label, got, want):
     if not ok:
         failed.append((label, got, want))
 
-
-for text, amount, model_date, expected in CASES:
-    args = {"amount": amount, "date": model_date, "category_code": "food"}
-    check(repr(text) + " needs_confirmation amount=" + str(amount), tools.needs_confirmation("record_expense", args, text), expected)
-
-query = tools.needs_confirmation("query_money", {"from": "2026-11-01", "to": "2026-11-24", "kind": "expense"}, "今月の食費いくら?")
-check("query never needs confirmation", query, None)
 
 for text, amount, expected in AMOUNT_CASES:
     check(repr(text) + " record_amount_error amount=" + str(amount), tools.record_amount_error(amount, text), expected)

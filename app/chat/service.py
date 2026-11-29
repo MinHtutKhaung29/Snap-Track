@@ -1,21 +1,32 @@
 import json
+import re
+import secrets
 from datetime import date
 
 from app.commitments import store as commitment_store
 from app.shared import ai, db
-from app.shared.config import settings
+from app.shared.format import jp_date
 from app.chat import tools as toolbox
 
 HISTORY_LIMIT = 20
 FACT_LIMIT = 20
 UNDO_EXPIRED_BODY = "24時間を過ぎた記録は取り消せません。"
 COMMITMENT_CONTEXT_LIMIT = 10
+TURN_KEY = re.compile(r"[0-9a-f]{32}\Z")
+PROVIDER_ERROR = "provider"
+AMOUNT_ASK_BODY = "金額を教えてください。"
+AMOUNT_WRONG_BODY = "その金額はメッセージにありません。金額を数字でもう一度教えてください。"
+DATE_WRONG_BODY = "その日付では記録できません。いつの記録かもう一度教えてください。"
+INVALID_BODY = "うまく理解できませんでした。金額と日付をもう一度教えてください。"
 
 SYSTEM = (
     "あなたは個人のお金管理アプリ「Snap & Track」の中のアシスタントです。"
     "今日は {today} です。ユーザーは日本語・英語・混在で話します。"
-    "金額は必ずツールで記録します。金額・日付・カテゴリを推測してはいけません。"
-    "ユーザーが金額を言わない場合は、ツールを呼ばずに短い質問を返してください。"
+    "使った金額やもらった金額を伝えられたら、その金額で record_expense か record_income を呼んでください。"
+    "金額はその発言に書かれた数字だけを使い、推測してはいけません。"
+    "日付とカテゴリは文脈から決めてよく、日付を聞き返してはいけません。"
+    "合計や履歴の質問には query_money か search_history を使ってください。"
+    "お金を記録する話か、質問か、覚えておく話かを見分けてください。"
     "カテゴリは次のコードだけを使います: expense=food,transport,daily,social,utility,other / income=salary,support,other_income。"
     "雑談やお金と関係ない質問には、お金の記録を手伝うことだけできると短く答えてください。"
     "返答は日本語で、1〜2文の短い文にしてください。"
@@ -83,35 +94,39 @@ def fact_lines(rows):
     return ["- " + toolbox.FACT_LABEL.get(row["topic"], row["topic"]) + ": " + row["value"] for row in rows]
 
 
-def check_quota(user_id):
+def new_turn_key():
+    return secrets.token_hex(16)
+
+
+def valid_turn_key(value):
+    return isinstance(value, str) and TURN_KEY.fullmatch(value) is not None
+
+
+def message_payload(row):
+    value = row.get("payload") if row is not None else None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+def turn_contents(user_id, anchor):
     rows = db.fetch_all(
-        "SELECT call_count FROM ai_usage WHERE user_id = %s AND usage_date = %s",
-        (user_id, date.today()),
-    )
-    used = int(rows[0]["call_count"]) if rows else 0
-    if used >= settings.ai_daily_cap:
-        return False
-    return True
-
-
-def bump_quota(user_id):
-    db.execute(
-        "INSERT INTO ai_usage (user_id, usage_date, call_count) VALUES (%s, %s, 1) "
-        "ON DUPLICATE KEY UPDATE call_count = call_count + 1",
-        (user_id, date.today()),
-    )
-
-
-def load_history(user_id):
-    rows = db.fetch_all(
-        "SELECT role, body FROM chat_message WHERE user_id = %s ORDER BY message_id DESC LIMIT %s",
-        (user_id, HISTORY_LIMIT),
+        "SELECT role, body, payload FROM chat_message WHERE user_id = %s AND message_id < %s "
+        "ORDER BY message_id DESC LIMIT %s",
+        (user_id, anchor["message_id"], HISTORY_LIMIT),
     )
     rows.reverse()
     contents = []
     for row in rows:
+        payload = message_payload(row)
+        if row["role"] == "user" and payload.get("type") == "turn" and payload.get("state") != "done":
+            continue
         role = "user" if row["role"] == "user" else "model"
         contents.append({"role": role, "parts": [{"text": row["body"]}]})
+    contents.append({"role": "user", "parts": [{"text": anchor["body"]}]})
     return contents
 
 
@@ -123,107 +138,272 @@ def store(user_id, role, body, payload=None):
     return message_id
 
 
+def insert_reply(cur, user_id, body, payload):
+    cur.execute(
+        "INSERT INTO chat_message (user_id, role, body, payload) VALUES (%s, 'assistant', %s, %s)",
+        (user_id, body, json.dumps(payload, ensure_ascii=False)),
+    )
+    return cur.lastrowid
+
+
 def thread(user_id):
     rows = db.fetch_all(
         "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE user_id = %s ORDER BY message_id",
         (user_id,),
     )
     for row in rows:
-        if isinstance(row["payload"], str):
-            try:
-                row["payload"] = json.loads(row["payload"])
-            except ValueError:
-                row["payload"] = None
+        row["payload"] = message_payload(row) or None
     return rows
 
 
-def handle_turn(user_id, text):
+def claim_turn(user_id, key, text):
+    with db.cursor(commit=True) as cur:
+        cur.execute("SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        if cur.fetchone() is None:
+            return {"error": "missing_user"}
+        cur.execute(
+            "SELECT message_id, body, created_at, payload FROM chat_message WHERE user_id = %s "
+            "AND role = 'user' AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.type')) = 'turn' "
+            "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.key')) = %s FOR UPDATE",
+            (user_id, key),
+        )
+        row = cur.fetchone()
+        if row is not None:
+            payload = message_payload(row)
+            return {
+                "conflict": row["body"] != text,
+                "message_id": row["message_id"],
+                "body": row["body"],
+                "created_at": row["created_at"],
+                "payload": payload,
+                "state": payload.get("state") or "open",
+                "key": key,
+            }
+        cur.execute(
+            "INSERT INTO chat_message (user_id, role, body, payload) VALUES (%s, 'user', %s, %s)",
+            (user_id, text, json.dumps({"type": "turn", "key": key, "state": "open"}, ensure_ascii=False)),
+        )
+        message_id = cur.lastrowid
+        cur.execute(
+            "SELECT created_at FROM chat_message WHERE message_id = %s AND user_id = %s",
+            (message_id, user_id),
+        )
+        created_at = cur.fetchone()["created_at"]
+    return {
+        "conflict": False,
+        "message_id": message_id,
+        "body": text,
+        "created_at": created_at,
+        "payload": {"type": "turn", "key": key, "state": "open"},
+        "state": "open",
+        "key": key,
+    }
+
+
+def fail_turn(user_id, message_id):
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s AND role = 'user' FOR UPDATE",
+            (message_id, user_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return False
+        payload = message_payload(row)
+        if payload.get("state") == "done":
+            return False
+        payload["state"] = "failed"
+        cur.execute(
+            "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
+            (json.dumps(payload, ensure_ascii=False), message_id, user_id),
+        )
+    return True
+
+
+def recoverable_draft(user_id):
+    row = db.fetch_one(
+        "SELECT message_id, body, payload FROM chat_message WHERE user_id = %s AND role = 'user' "
+        "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.type')) = 'turn' ORDER BY message_id DESC LIMIT 1",
+        (user_id,),
+    )
+    if row is None:
+        return None
+    payload = message_payload(row)
+    if payload.get("state") != "failed":
+        return None
+    return {"message_id": row["message_id"], "text": row["body"], "key": payload.get("key")}
+
+
+def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False):
+    return {
+        "ok": True,
+        "type": reply_payload.get("type") or "text",
+        "retryable": False,
+        "replayed": replayed,
+        "key": anchor["key"],
+        "user_message_id": anchor["message_id"],
+        "reply_message_id": reply_id,
+        "txn_id": txn_id,
+    }
+
+
+def replay_turn(user_id, anchor):
+    reply_id = anchor["payload"].get("reply_id")
+    reply = None
+    if reply_id:
+        reply = db.fetch_one(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s",
+            (reply_id, user_id),
+        )
+    reply_payload = message_payload(reply)
+    txn_id = (reply_payload.get("txn") or {}).get("txn_id")
+    return turn_result(anchor, reply_payload, reply_id, txn_id, replayed=True)
+
+
+def handle_turn(user_id, text, turn_key=None):
     text = (text or "").strip()
     if not text:
-        return {"ok": False, "error": "empty"}
-    store(user_id, "user", text)
+        return {"ok": False, "error": "empty", "retryable": False}
+    if turn_key is None:
+        turn_key = new_turn_key()
+    elif not valid_turn_key(turn_key):
+        return {"ok": False, "error": "invalid_key", "retryable": False}
 
-    if not check_quota(user_id):
-        store(user_id, "assistant", "本日の利用回数の上限に達しました。", {"type": "error", "code": "quota"})
-        return {"ok": False, "error": "quota"}
+    anchor = claim_turn(user_id, turn_key, text)
+    if anchor.get("error"):
+        return {"ok": False, "error": anchor["error"], "retryable": False}
+    if anchor["conflict"]:
+        return {
+            "ok": False,
+            "error": "conflict",
+            "retryable": False,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
+    if anchor["state"] == "done":
+        return replay_turn(user_id, anchor)
 
-    contents = load_history(user_id)
+    if not ai.reserve_quota(user_id):
+        fail_turn(user_id, anchor["message_id"])
+        return {
+            "ok": False,
+            "error": "quota",
+            "retryable": False,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
+
+    contents = turn_contents(user_id, anchor)
     try:
-        bump_quota(user_id)
         result = ai.generate(system_prompt(user_id), contents, tool_defs())
-    except ai.AIError as exc:
-        store(user_id, "assistant", "AIに接続できませんでした。少し待ってからもう一度お試しください。", {"type": "error", "code": exc.code})
-        return {"ok": False, "error": exc.code}
+    except ai.AIError:
+        fail_turn(user_id, anchor["message_id"])
+        return {
+            "ok": False,
+            "error": PROVIDER_ERROR,
+            "retryable": True,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
 
+    outcome = prepare_turn(user_id, text, anchor["created_at"].date(), result)
+    return finish_turn(user_id, anchor, outcome)
+
+
+def finish_turn(user_id, anchor, outcome):
+    message_id = anchor["message_id"]
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s AND role = 'user' FOR UPDATE",
+            (message_id, user_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return {"ok": False, "error": "missing", "retryable": False, "key": anchor["key"]}
+        payload = message_payload(row)
+        if payload.get("state") == "done":
+            return replay_turn(user_id, dict(anchor, payload=payload))
+        txn_id = None
+        if outcome["kind"] == "save":
+            saved = save_in_cursor(cur, outcome["args"], user_id)
+            txn_id = saved["txn_id"]
+            body = "記録しました: " + describe(saved)
+            reply = {"type": "saved", "txn": saved}
+        elif outcome["kind"] == "fact":
+            fact = outcome["fact"]
+            cur.execute(
+                "INSERT INTO memory_fact (user_id, topic, value) VALUES (%s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE value = VALUES(value)",
+                (user_id, fact["topic"], fact["value"]),
+            )
+            body = "覚えました: " + fact["label"] + " = " + fact["value"]
+            reply = {"type": "text"}
+        else:
+            body = outcome["body"]
+            reply = outcome["payload"]
+        reply_id = insert_reply(cur, user_id, body, reply)
+        payload["state"] = "done"
+        payload["reply_id"] = reply_id
+        cur.execute(
+            "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
+            (json.dumps(payload, ensure_ascii=False), message_id, user_id),
+        )
+    return turn_result(anchor, reply, reply_id, txn_id)
+
+
+def prepare_turn(user_id, text, turn_day, result):
     if not result["calls"]:
-        body = result["text"] or "うまく理解できませんでした。もう一度お試しください。"
-        store(user_id, "assistant", body, {"type": "text"})
-        return {"ok": True, "type": "text"}
-
+        return {"kind": "reply", "body": result["text"] or INVALID_BODY, "payload": {"type": "text"}}
     call = result["calls"][0]
     name = call.get("name")
     args = call.get("args") or {}
-
+    if name in ("record_expense", "record_income"):
+        return prepare_record(text, turn_day, name, args)
     try:
         normalized = toolbox.validate(name, args)
-    except toolbox.ToolError as exc:
-        store(user_id, "assistant", "うまく理解できませんでした。金額と日付をもう一度教えてください。", {"type": "error", "code": "invalid", "detail": str(exc)})
-        return {"ok": False, "error": "invalid"}
-
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
     if name in toolbox.CREATION_TOOLS:
-        return propose_creation(user_id, name, args, normalized)
-
+        body, payload = creation_message(name, args, normalized)
+        return {"kind": "reply", "body": body, "payload": payload}
     if name == "list_commitments":
-        return answer_commitments(user_id, normalized)
-
+        return {"kind": "reply", "body": commitments_body(user_id, normalized["status"]), "payload": {"type": "text"}}
     if name == "mark_paid":
-        return propose_payment(user_id, normalized)
-
+        payload, body, error = payment_message(user_id, normalized)
+        if error:
+            return {"kind": "reply", "body": body, "payload": {"type": "error", "code": error}}
+        return {"kind": "reply", "body": body, "payload": payload}
     if name == "query_money":
         data = toolbox.execute("query_money", normalized, user_id)
-        body = format_answer(data)
-        store(user_id, "assistant", body, {"type": "answer", "data": data})
-        return {"ok": True, "type": "answer"}
-
+        return {"kind": "reply", "body": format_answer(data), "payload": {"type": "answer", "data": data}}
     if name == "save_fact":
-        data = toolbox.execute("save_fact", normalized, user_id)
-        body = "覚えました: " + data["label"] + " = " + data["value"]
-        store(user_id, "assistant", body, {"type": "text"})
-        return {"ok": True, "type": "text"}
-
+        return {"kind": "fact", "fact": normalized}
     if name == "search_history":
         data = toolbox.execute("search_history", normalized, user_id)
-        body = format_history(data)
-        store(user_id, "assistant", body, {"type": "text"})
-        return {"ok": True, "type": "text"}
-
-    reason = toolbox.needs_confirmation(name, normalized, text)
-    if reason:
-        preview = {
-            "kind": normalized["kind"],
-            "amount": normalized["amount"],
-            "date": normalized["txn_date"].isoformat(),
-            "source": normalized["source"],
-            "category": normalized["category"]["category_name"],
-            "date_label": toolbox.jp_date(normalized["txn_date"]),
-            "reason": reason,
-        }
-        body = "この内容で記録しますか？"
-        store(
-            user_id,
-            "assistant",
-            body,
-            {"type": "proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"},
-        )
-        return {"ok": True, "type": "proposal"}
-
-    saved = toolbox.execute(name, normalized, user_id)
-    body = "記録しました: " + describe(saved)
-    store(user_id, "assistant", body, {"type": "saved", "txn": saved})
-    return {"ok": True, "type": "saved", "txn": saved}
+        return {"kind": "reply", "body": format_history(data), "payload": {"type": "text"}}
+    return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
 
 
-def propose_creation(user_id, name, args, normalized):
+def prepare_record(text, turn_day, name, args):
+    error = toolbox.record_amount_error(args.get("amount"), text)
+    if error == "amount_missing":
+        return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}
+    if error:
+        return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+    day = toolbox.resolve_record_date(text, args.get("date"), turn_day)
+    if day is None:
+        return {"kind": "reply", "body": DATE_WRONG_BODY, "payload": {"type": "error", "code": "date_invalid"}}
+    try:
+        normalized = toolbox.validate(name, dict(args, date=day.isoformat()))
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    return {"kind": "save", "args": normalized}
+
+
+def creation_message(name, args, normalized):
     first_due = commitment_store.first_due_date(normalized["start_date"], normalized["due_day"])
     total = normalized["total_amount"] if normalized["kind"] == "installment" else normalized["amount"]
     preview = {
@@ -234,49 +414,47 @@ def propose_creation(user_id, name, args, normalized):
         "due_day": normalized["due_day"],
         "start_date": normalized["start_date"].isoformat(),
         "first_due_date": first_due.isoformat(),
-        "first_due_date_label": toolbox.jp_date(first_due),
+        "first_due_date_label": jp_date(first_due),
         "schedule_label": schedule_label(normalized["kind"], normalized["due_day"], normalized["months"]),
         "category": normalized["category"]["category_name"],
     }
-    store(
-        user_id,
-        "assistant",
-        "この内容で支払い予定を作りますか？",
-        {"type": "commitment_proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"},
-    )
+    payload = {"type": "commitment_proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"}
+    return "この内容で支払い予定を作りますか？", payload
+
+
+def propose_creation(user_id, name, args, normalized):
+    body, payload = creation_message(name, args, normalized)
+    store(user_id, "assistant", body, payload)
     return {"ok": True, "type": "proposal"}
 
 
-def answer_commitments(user_id, normalized):
-    status = normalized["status"]
+def commitments_body(user_id, status):
     rows = commitment_store.list_commitments(user_id, status)
     if not rows:
-        body = "支払い予定はありません。" if status == "active" else "該当する支払い予定はありません。"
-    else:
-        lines = []
-        for row in rows:
-            line = "・#{} {} ¥{:,} 期日{}".format(
-                row["id"], row["title"], row["next_amount"], row["next_due_date"].isoformat()
-            )
-            if row["months"] is not None:
-                line += "（{}/{}回）".format(row["paid_count"], row["months"])
-            lines.append(line)
-        body = "\n".join(lines)
-    store(user_id, "assistant", body, {"type": "text"})
+        return "支払い予定はありません。" if status == "active" else "該当する支払い予定はありません。"
+    lines = []
+    for row in rows:
+        line = "・#{} {} ¥{:,} 期日{}".format(
+            row["id"], row["title"], row["next_amount"], row["next_due_date"].isoformat()
+        )
+        if row["months"] is not None:
+            line += "（{}/{}回）".format(row["paid_count"], row["months"])
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def answer_commitments(user_id, normalized):
+    store(user_id, "assistant", commitments_body(user_id, normalized["status"]), {"type": "text"})
     return {"ok": True, "type": "text"}
 
 
-def propose_payment(user_id, normalized):
+def payment_message(user_id, normalized):
     commitment_id = normalized["commitment_id"]
     row = commitment_store.get_commitment(user_id, commitment_id)
     if row is None:
-        body = "その支払い予定は見つかりませんでした。支払い予定から選んでください。"
-        store(user_id, "assistant", body, {"type": "error", "code": "not_found"})
-        return {"ok": False, "error": "not_found"}
+        return None, "その支払い予定は見つかりませんでした。支払い予定から選んでください。", "not_found"
     if row["status"] != "active":
-        body = "この支払い予定は完了しています。"
-        store(user_id, "assistant", body, {"type": "error", "code": "not_active"})
-        return {"ok": False, "error": "not_active"}
+        return None, "この支払い予定は完了しています。", "not_active"
     today = toolbox.today_jst()
     preview = {
         "title": row["title"],
@@ -285,7 +463,7 @@ def propose_payment(user_id, normalized):
         "due_date_label": row["next_due_date_label"],
         "category": row["category_name"],
         "date": today.isoformat(),
-        "date_label": toolbox.jp_date(today),
+        "date_label": jp_date(today),
     }
     payload = {
         "type": "commitment_payment",
@@ -295,7 +473,15 @@ def propose_payment(user_id, normalized):
         "expected_last_txn_id": commitment_store.latest_txn_id(user_id, commitment_id),
         "preview": preview,
     }
-    store(user_id, "assistant", "この支払いを記録しますか？", payload)
+    return payload, "この支払いを記録しますか？", None
+
+
+def propose_payment(user_id, normalized):
+    payload, body, error = payment_message(user_id, normalized)
+    if error:
+        store(user_id, "assistant", body, {"type": "error", "code": error})
+        return {"ok": False, "error": error}
+    store(user_id, "assistant", body, payload)
     return {"ok": True, "type": "proposal"}
 
 
@@ -315,27 +501,7 @@ def confirm(user_id, message_id, overrides):
             return confirm_payment(cur, user_id, message_id, payload)
         if payload.get("type") == "commitment_proposal":
             return confirm_creation(cur, user_id, message_id, payload)
-        if payload.get("type") != "proposal":
-            return None
-        raw_args = dict(payload.get("raw_args") or {})
-        for key, value in (overrides or {}).items():
-            if value and str(value).strip():
-                raw_args[key] = str(value).strip()
-        try:
-            normalized = toolbox.validate(payload["tool"], raw_args)
-        except toolbox.ToolError:
-            cur.execute(
-                "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
-                (json.dumps({"type": "error", "code": "invalid"}, ensure_ascii=False), message_id, user_id),
-            )
-            return None
-        saved = save_in_cursor(cur, normalized, user_id)
-        body = "記録しました: " + describe(saved)
-        cur.execute(
-            "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
-            (body, json.dumps({"type": "saved", "txn": saved}, ensure_ascii=False), message_id, user_id),
-        )
-    return saved
+    return None
 
 
 def update_message(cur, user_id, message_id, body, payload):
@@ -441,7 +607,7 @@ def save_in_cursor(cur, args, user_id):
         "kind": args["kind"],
         "amount": args["amount"],
         "date": args["txn_date"].isoformat(),
-        "date_label": toolbox.jp_date(args["txn_date"]),
+        "date_label": jp_date(args["txn_date"]),
         "source": args["source"],
         "category": args["category"]["category_name"],
     }
