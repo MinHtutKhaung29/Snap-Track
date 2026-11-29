@@ -249,6 +249,7 @@ class CommitmentTests(unittest.TestCase):
                 "mark_paid",
                 "save_fact",
                 "search_history",
+                "correct_expense",
             ],
         )
         today = toolbox.today_jst()
@@ -507,9 +508,47 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", page.text)
         self.assertNotIn("<script>alert(1)</script>", page.text)
         self.assertIn("¥85,000", page.text)
-        self.assertIn(bill["next_due_date"].isoformat(), page.text)
-        self.assertIn("支払った", page.text)
-        self.assertIn('/commitments/{}/pay'.format(bill["id"]), page.text)
+        self.assertIn(bill["next_due_date_label"], page.text)
+        self.assertIn("支払ったら、チャットで支払い名を教えてください。", page.text)
+        self.assertNotIn('/commitments/{}/pay'.format(bill["id"]), page.text)
+        self.assertNotIn("/pay", page.text)
+        main_html = page.text.split("<main", 1)[1].split("</main>", 1)[0]
+        self.assertNotIn("<form", main_html)
+        self.assertNotIn("<button", main_html)
+        self.assertNotIn("支払った</button>", main_html)
+        list_html = main_html.split('<ul class="list">', 1)[1].split("</ul>", 1)[0]
+        self.assertNotIn("<a ", list_html)
+        self.assertNotIn("href=", list_html)
+
+    def test_due_page_and_legacy_proposal_have_no_forms_or_buttons(self):
+        bill = self.make_due_bill("保存済み家賃")
+        msg_id = service.store(
+            self.user_id,
+            "assistant",
+            "この支払い予定を作りますか？",
+            {
+                "type": "commitment_proposal",
+                "status": "pending",
+                "preview": {
+                    "title": "旧提案家賃",
+                    "amount": 12000,
+                    "category": "光熱費",
+                    "schedule_label": "毎月10日",
+                    "first_due_date_label": "2026年12月10日",
+                },
+            },
+        )
+        page = self.client.get("/commitments")
+        self.assertEqual(page.status_code, 200)
+        main_html = page.text.split("<main", 1)[1].split("</main>", 1)[0]
+        self.assertIn(bill["title"], main_html)
+        self.assertEqual(main_html.count("<form"), 0)
+        self.assertEqual(main_html.count("<button"), 0)
+        chat_page = self.client.get("/chat")
+        self.assertEqual(chat_page.status_code, 200)
+        self.assertIn("この記録は保存されていません。（旧提案家賃）", chat_page.text)
+        self.assertNotIn("/chat/confirm/{}".format(msg_id), chat_page.text)
+        self.assertNotIn("/chat/cancel/{}".format(msg_id), chat_page.text)
 
     def test_chat_page_renders_with_commitments_link(self):
         page = self.client.get("/chat")
@@ -594,7 +633,8 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertIn("毎月25日", body["html"])
         self.assertIn("初回", body["html"])
         self.assertIn("/chat/commitments/undo/{}".format(reply_id), body["html"])
-        self.assertIn("取り消す", body["html"])
+        self.assertIn("元に戻す", body["html"])
+        self.assertNotIn("取り消す", body["html"])
         self.assertNotIn("/chat/confirm/", body["html"])
         self.assertNotIn("/undo/", body["html"].replace("/chat/commitments/undo/", ""))
 
@@ -656,6 +696,7 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertIn("取り消し済み", replayed_body["html"])
         self.assertNotIn("<form", replayed_body["html"])
         self.assertNotIn("取り消す", replayed_body["html"])
+        self.assertNotIn("元に戻す", replayed_body["html"])
 
 
 class ChatCommitmentFlowTests(unittest.TestCase):
@@ -710,40 +751,61 @@ class ChatCommitmentFlowTests(unittest.TestCase):
             (user_id,),
         )["message_id"]
 
-    def test_payment_proposal_writes_nothing_until_confirmed(self):
+    def commitment_row(self, commitment_id):
+        return db.fetch_one(
+            "SELECT paid_count, status, next_due_date FROM commitments WHERE commitment_id = %s",
+            (commitment_id,),
+        )
+
+    def txn_count(self, user_id):
+        return count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (user_id,))
+
+    def test_payment_proposal_remains_plain_text_and_typed_payment_saves_and_undoes(self):
         bill = self.make_due_bill(self.user_id, "家賃チャット")
         self.assertEqual(service.propose_payment(self.user_id, {"commitment_id": bill["id"]})["type"], "proposal")
-        self.assertEqual(
-            count_rows(
-                "SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)
-            ),
-            0,
-        )
         message_id = self.last_message(self.user_id)
         row = db.fetch_one(
             "SELECT message_id, role, body, payload FROM chat_message WHERE message_id = %s",
             (message_id,),
         )
         row["payload"] = json.loads(row["payload"])
-        self.assertEqual(row["payload"]["preview"]["amount"], 85000)
-        self.assertIn("85000", json.dumps(row["payload"], ensure_ascii=False))
         from app.main import app
 
-        env = app.state.templates.env
-        card = env.get_template("_commitment_msg.html").render(m=row, csrf_token="t", categories=[])
-        self.assertIn("支払った", card)
-        self.assertIn("家賃チャット", card)
-        self.assertIn("/chat/confirm/{}".format(message_id), card)
-        saved = service.confirm(self.user_id, message_id, {})
-        self.assertIsNotNone(saved)
-        self.assertEqual(saved["commitment_id"], bill["id"])
-        linked = db.fetch_one(
-            "SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s AND commitment_id = %s",
-            (self.user_id, bill["id"]),
+        card = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=row, csrf_token="t", categories=[]
         )
-        self.assertEqual(int(linked["n"]), 1)
-        self.assertIsNone(service.confirm(self.user_id, message_id, {}))
-        self.assertEqual(int(self.commitment_count(bill["id"])), 1)
+        self.assertIn("この記録は保存されていません。", card)
+        self.assertNotIn("<form", card)
+        self.assertNotIn("<button", card)
+        self.assertNotIn("/chat/confirm/{}".format(message_id), card)
+
+        due = self.commitment_row(bill["id"])["next_due_date"]
+        before_txns = self.txn_count(self.user_id)
+        key = service.new_turn_key()
+        anchor = service.claim_turn(self.user_id, key, "支払いました")
+        result = {
+            "calls": [{"name": "mark_paid", "args": {"commitment_id": bill["id"]}}],
+            "text": "",
+        }
+        with mock.patch.object(toolbox, "today_jst", return_value=due):
+            outcome = service.prepare_turn(self.user_id, "支払いました", due, result)
+            self.assertEqual(outcome["kind"], "payment")
+            finished = service.finish_turn(self.user_id, anchor, outcome)
+        self.assertTrue(finished["ok"])
+        self.assertEqual(self.txn_count(self.user_id), before_txns + 1)
+        self.assertEqual(int(self.commitment_row(bill["id"])["paid_count"]), 1)
+        saved_card = db.fetch_one(
+            "SELECT payload FROM chat_message WHERE message_id = %s", (finished["reply_message_id"],)
+        )
+        self.assertEqual(json.loads(saved_card["payload"])["type"], "saved")
+        self.assertEqual(service.undo_transaction(self.user_id, finished["txn_id"]), "undone")
+        gone = db.fetch_one(
+            "SELECT deleted_at FROM transactions WHERE txn_id = %s", (finished["txn_id"],)
+        )
+        self.assertIsNotNone(gone["deleted_at"])
+        restored = self.commitment_row(bill["id"])
+        self.assertEqual(int(restored["paid_count"]), 0)
+        self.assertEqual(restored["next_due_date"], due)
 
     def test_invented_and_foreign_commitment_ids_are_refused(self):
         foreign = self.make_due_bill(self.other_id, "他人の水道代")
@@ -777,6 +839,44 @@ class ChatCommitmentFlowTests(unittest.TestCase):
             0,
         )
         message_id = self.last_message(self.user_id)
+        from app.main import app
+
+        proposal_row = db.fetch_one(
+            "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE message_id = %s",
+            (message_id,),
+        )
+        proposal_row["payload"] = json.loads(proposal_row["payload"])
+        proposal_card = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=proposal_row, csrf_token="t", categories=[]
+        )
+        self.assertIn("この記録は保存されていません。", proposal_card)
+        self.assertIn("冷蔵庫 チャット", proposal_card)
+        self.assertNotIn("<form", proposal_card)
+        self.assertNotIn("<button", proposal_card)
+        self.assertNotIn("作りますか", proposal_card)
+        self.assertNotIn("作成する", proposal_card)
+        self.assertNotIn("やめる", proposal_card)
+        self.assertNotIn("/chat/confirm/", proposal_card)
+        self.assertNotIn("/chat/cancel/", proposal_card)
+        xss_card = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m={
+                "message_id": 999999,
+                "body": "",
+                "created_at": None,
+                "payload": {
+                    "type": "commitment_proposal",
+                    "status": "pending",
+                    "preview": {"title": "<script>alert(1)</script>"},
+                },
+            },
+            csrf_token="t",
+            categories=[],
+        )
+        self.assertIn("この記録は保存されていません。", xss_card)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", xss_card)
+        self.assertNotIn("<script>alert(1)</script>", xss_card)
+        self.assertNotIn("<form", xss_card)
+        self.assertNotIn("<button", xss_card)
         created = service.confirm(self.user_id, message_id, {"amount": "1", "date": "2020-01-01"})
         self.assertIsNotNone(created)
         row = db.fetch_one(
@@ -1031,7 +1131,8 @@ class ChatCommitmentFlowTests(unittest.TestCase):
         self.assertIn("毎月25日", card)
         self.assertIn("初回", card)
         self.assertIn("/chat/commitments/undo/{}".format(first["reply_message_id"]), card)
-        self.assertIn("取り消す", card)
+        self.assertIn("元に戻す", card)
+        self.assertNotIn("取り消す", card)
         self.assertNotIn("/chat/confirm/", card)
         self.assertNotIn("/chat/cancel/", card)
 
@@ -1295,6 +1396,7 @@ class ChatCommitmentFlowTests(unittest.TestCase):
         self.assertIn("取り消し済み", undone_html)
         self.assertNotIn("<form", undone_html)
         self.assertNotIn("取り消す", undone_html)
+        self.assertNotIn("元に戻す", undone_html)
 
         self.assertEqual(service.undo_creation(self.user_id, reply_id), "ignored")
         self.assertEqual(

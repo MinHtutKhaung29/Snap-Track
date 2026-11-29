@@ -14,8 +14,6 @@
 .under button{min-height:44px;padding:0;border:0;background:none;color:var(--muted);font-family:inherit;font-size:var(--t4);text-decoration:underline;cursor:pointer}
 .intro{max-width:100%}
 .hello{margin:0 0 4px;font-size:var(--t2);font-weight:600;line-height:1.4}
-.intro .ex{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px}
-.chip{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line-strong);background:var(--field);color:var(--accent-fg);font-family:inherit;font-size:var(--t4);cursor:pointer}
 .thinking{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0 16px}
 .thinking i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
 .thinking i:nth-child(2){animation-delay:.2s}
