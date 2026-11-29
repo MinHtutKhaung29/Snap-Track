@@ -122,3 +122,18 @@
   - The fixtures for `test_extract` were regenerated with `tools/make_test_images.py` instead of copying them in from elsewhere, because that is the repo's own supported path.
   - The key now lives in the chat transcript as well as `.env`. `.env` is gitignored, but if that transcript is ever shared the key should be revoked and replaced.
 - **Files:** `.env` (gitignored), `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`
+
+### 2026-11-28 — P4 facts and history, built while another agent held the tree
+- **What:** added `save_fact` and `search_history`, loaded saved facts into the system prompt, and proved both against the real model.
+- **Why:** the plan promised memory over months and nothing wrote `memory_fact`; `search_history` did not exist at all. Without them the assistant re-asks what it was already told.
+- **Decisions:**
+  - No `read_facts` tool. `docs/base-plan.md` §5 already puts up to 20 facts in every prompt, and `docs/implementation-plan.md` is the older list. A tool the model never needs is one more declaration to mis-call.
+  - `value` is capped at 64 characters, not the plan's 255, because `db/schema.py` defines `VARCHAR(64)`. Refusing at 64 is honest; letting MySQL truncate a remembered fact is not.
+  - Facts are stored under a closed topic list and day topics are normalised to 1–31, because P0.5 showed the model inventing `topic: 給料日`. The live run confirmed the need: the model sent `value: "25日"`, not `"25"`.
+  - `search_history` uses `INSTR(body, %s) > 0` instead of `LIKE`, so a keyword of `%` or `_` cannot become a wildcard and no escaping is needed.
+  - The first live screenshot showed the answer repeating the bot's own 「記録しました」 lines. The search now reads `role = 'user'` only, so history is what the person said and did, not the app's echo. This narrows the plan's literal "search `chat_message.body`" on purpose.
+  - Neither tool sits behind the confirm gate. The gate exists to stop a wrong amount reaching the ledger; remembering a salary day writes no money, so a second confirmation would be noise.
+  - Evidence was taken from a second server on port 8011, not 8010, because 8010 was serving the pre-change process while another agent used it. `tests/smoke_chat.py` gained both journeys (9 → 11 checks) so the gate covers them from now on.
+  - `tests/test_commitments.py` asserted the exact tool list; it now expects both new names, so the contract cannot drift silently.
+  - Nothing was committed: the checkout belongs to another agent's branch `fix/setup-and-test-waits` (PR #5), and the worktree-isolation path is refused while the tree is dirty. A patch backup sits in the system temp folder until the owner chooses own-branch versus fold-into-#5.
+- **Files:** `app/chat/tools.py`, `app/chat/service.py`, `tests/test_memory.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/capture_p4.py`, `tools/check_tool_choice.py`, `tools/make_p4_report.py`, `docs/p4-facts-and-history.md`, `MEMORY.md`, `DECISIONS.md`

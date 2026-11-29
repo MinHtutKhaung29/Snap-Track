@@ -237,6 +237,8 @@ class CommitmentTests(unittest.TestCase):
                 "create_installment",
                 "list_commitments",
                 "mark_paid",
+                "save_fact",
+                "search_history",
             ],
         )
         today = toolbox.today_jst()

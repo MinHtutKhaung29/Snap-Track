@@ -77,6 +77,14 @@ def last_txn(uid):
     )
 
 
+def last_reply(uid):
+    row = db.fetch_one(
+        "SELECT body FROM chat_message WHERE user_id = %s AND role = 'assistant' ORDER BY message_id DESC LIMIT 1",
+        (uid,),
+    )
+    return row["body"] if row else ""
+
+
 def main():
     op = opener()
     status, html = get(op, "/register")
@@ -140,6 +148,28 @@ def main():
         "query answers with the correct total",
         "合計" in page and "1,200" in page and "850" not in page.split("合計")[-1][:200],
         "answer contains 1,200 and not the undone 850",
+    )
+
+    _, page = get(op, "/chat")
+    post(op, "/chat", {"message": "今日 コンビニ 400円", "csrf_token": csrf_of(page)})
+    _, page = get(op, "/chat")
+    status, html = post(op, "/chat", {"message": "私の給料日は毎月25日です", "csrf_token": csrf_of(page)})
+    fact = db.fetch_one(
+        "SELECT topic, value FROM memory_fact WHERE user_id = %s AND topic = 'salary_day'", (uid,)
+    )
+    record(
+        "a stated fact is remembered as 25",
+        status == 303 and fact is not None and fact["value"] == "25",
+        "fact=" + str(fact),
+    )
+
+    _, page = get(op, "/chat")
+    status, html = post(op, "/chat", {"message": "コンビニで何買ったっけ?", "csrf_token": csrf_of(page)})
+    reply = last_reply(uid)
+    record(
+        "history search answers with the store and amount",
+        status == 303 and "コンビニ" in reply and "400" in reply,
+        "reply=" + reply[:60].replace("\n", " "),
     )
 
     passed = sum(1 for _, p, _ in results if p)

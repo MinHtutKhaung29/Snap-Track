@@ -7,6 +7,7 @@ from app.shared.config import settings
 from app.chat import tools as toolbox
 
 HISTORY_LIMIT = 20
+FACT_LIMIT = 20
 UNDO_EXPIRED_BODY = "24時間を過ぎた記録は取り消せません。"
 COMMITMENT_CONTEXT_LIMIT = 10
 
@@ -24,6 +25,11 @@ COMMITMENT_CONTEXT = (
     "ユーザーの支払い予定（有効）:\n{lines}\n"
     "支払ったと報告されたら mark_paid を commitment_id 付きで呼んでください。"
     "この一覧に無い id を作ってはいけません。支払い予定の登録は create_bill か create_installment です。"
+)
+
+FACT_CONTEXT = (
+    "ユーザーについて覚えていること:\n{lines}\n"
+    "これは参考にしてよいですが、金額と日付の根拠にしてはいけません。"
 )
 
 PAYMENT_ERROR_BODY = {
@@ -57,10 +63,24 @@ def commitment_lines(rows):
 
 def system_prompt(user_id):
     prompt = SYSTEM.format(today=toolbox.today_jst().isoformat())
+    facts = load_facts(user_id)
+    if facts:
+        prompt += FACT_CONTEXT.format(lines="\n".join(fact_lines(facts)))
     rows = commitment_store.list_commitments(user_id, "active", limit=COMMITMENT_CONTEXT_LIMIT)
     if not rows:
         return prompt
     return prompt + COMMITMENT_CONTEXT.format(lines="\n".join(commitment_lines(rows)))
+
+
+def load_facts(user_id):
+    return db.fetch_all(
+        "SELECT topic, value FROM memory_fact WHERE user_id = %s ORDER BY topic LIMIT %s",
+        (user_id, FACT_LIMIT),
+    )
+
+
+def fact_lines(rows):
+    return ["- " + toolbox.FACT_LABEL.get(row["topic"], row["topic"]) + ": " + row["value"] for row in rows]
 
 
 def check_quota(user_id):
@@ -164,6 +184,18 @@ def handle_turn(user_id, text):
         body = format_answer(data)
         store(user_id, "assistant", body, {"type": "answer", "data": data})
         return {"ok": True, "type": "answer"}
+
+    if name == "save_fact":
+        data = toolbox.execute("save_fact", normalized, user_id)
+        body = "覚えました: " + data["label"] + " = " + data["value"]
+        store(user_id, "assistant", body, {"type": "text"})
+        return {"ok": True, "type": "text"}
+
+    if name == "search_history":
+        data = toolbox.execute("search_history", normalized, user_id)
+        body = format_history(data)
+        store(user_id, "assistant", body, {"type": "text"})
+        return {"ok": True, "type": "text"}
 
     reason = toolbox.needs_confirmation(name, normalized, text)
     if reason:
@@ -500,6 +532,22 @@ def contract_amount(value):
         return "{:,}".format(int(value))
     except (TypeError, ValueError):
         return str(value)
+
+
+def format_history(data):
+    lines = []
+    for item in data["transactions"][:5]:
+        sign = "+" if item["kind"] == "income" else "−"
+        lines.append(
+            "・" + item["date"] + " " + (item["source"] or "内容未入力") + " " + sign + "¥" + contract_amount(item["amount"])
+        )
+    for item in data["messages"][:5]:
+        text = item["body"].strip()
+        if text:
+            lines.append("・" + item["at"] + " 「" + text[:40] + "」")
+    if not lines:
+        return "「" + data["keyword"] + "」の記録は見つかりませんでした。"
+    return "「" + data["keyword"] + "」の記録:\n" + "\n".join(lines)
 
 
 def format_answer(data):

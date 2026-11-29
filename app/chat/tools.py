@@ -112,12 +112,55 @@ TOOL_DECLS = [
             "required": ["commitment_id"],
         },
     },
+    {
+        "name": "save_fact",
+        "description": "Remember one lasting fact about the user's money habits. Not for spending records.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "topic": {
+                    "type": "string",
+                    "enum": ["salary_day", "rent_day", "payday_amount", "no_spend_weekday", "currency", "other"],
+                    "description": "salary_day 給料日 / rent_day 家賃の日 / payday_amount 給料額 / no_spend_weekday 使わない曜日 / currency 通貨 / other その他",
+                },
+                "value": {"type": "string", "description": "the fact itself, 1 to 64 characters"},
+            },
+            "required": ["topic", "value"],
+        },
+    },
+    {
+        "name": "search_history",
+        "description": "Search the user's own past messages and recorded money. Read-only. Use when the user asks what they said or did before.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "keyword": {"type": "string", "description": "word to look for, 1 to 40 characters"},
+                "from": {"type": "string", "description": "YYYY-MM-DD, optional"},
+                "to": {"type": "string", "description": "YYYY-MM-DD, optional"},
+            },
+            "required": ["keyword"],
+        },
+    },
 ]
 
 CATEGORY_LABEL = {}
 
 COMMITMENT_TOOLS = ("create_bill", "create_installment", "list_commitments", "mark_paid")
+MEMORY_TOOLS = ("save_fact", "search_history")
 CREATION_TOOLS = ("create_bill", "create_installment")
+FACT_TOPICS = ("salary_day", "rent_day", "payday_amount", "no_spend_weekday", "currency", "other")
+FACT_DAY_TOPICS = ("salary_day", "rent_day")
+FACT_LABEL = {
+    "salary_day": "給料日",
+    "rent_day": "家賃の日",
+    "payday_amount": "給料額",
+    "no_spend_weekday": "使わない曜日",
+    "currency": "通貨",
+    "other": "その他",
+}
+FACT_LIMIT = 64
+KEYWORD_LIMIT = 40
+HISTORY_ROWS = 20
 EXPENSE_CODES = ("food", "transport", "daily", "social", "utility", "other")
 COMMITMENT_STATUSES = ("active", "done", "canceled")
 MONTHS_MIN = 1
@@ -311,6 +354,51 @@ def check_arguments(name, args):
             raise ToolError("missing argument: " + key)
 
 
+def fact_value(topic, value):
+    if not isinstance(value, str):
+        raise ToolError("value must be a string")
+    text = unicodedata.normalize("NFKC", value).strip()
+    if not text or len(text) > FACT_LIMIT:
+        raise ToolError("value must be 1 to 64 characters")
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+        raise ToolError("value must not contain control characters")
+    if topic in FACT_DAY_TOPICS:
+        match = re.fullmatch(r"([0-9]{1,2})\s*日?", text)
+        if not match or not 1 <= int(match.group(1)) <= 31:
+            raise ToolError("day topics need a whole day from 1 to 31")
+        return str(int(match.group(1)))
+    return text
+
+
+def search_day(value, label):
+    if not ISO_DAY.fullmatch(str(value)):
+        raise ToolError(label + " must be YYYY-MM-DD")
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d").date()
+    except ValueError:
+        raise ToolError(label + " must be YYYY-MM-DD")
+
+
+def validate_memory_tool(name, args):
+    check_arguments(name, args)
+    if name == "save_fact":
+        topic = args["topic"]
+        if topic not in FACT_TOPICS:
+            raise ToolError("topic must be one of " + ", ".join(FACT_TOPICS))
+        return {"topic": topic, "value": fact_value(topic, args["value"]), "label": FACT_LABEL[topic]}
+    keyword = args["keyword"]
+    if not isinstance(keyword, str):
+        raise ToolError("keyword must be a string")
+    text = unicodedata.normalize("NFKC", keyword).strip()
+    if not text or len(text) > KEYWORD_LIMIT:
+        raise ToolError("keyword must be 1 to 40 characters")
+    start = search_day(args["from"], "from") if args.get("from") else None
+    end = search_day(args["to"], "to") if args.get("to") else None
+    if start and end and end < start:
+        raise ToolError("range is backwards")
+    return {"keyword": text, "from": start, "to": end}
+
+
 def validate_commitment_tool(name, args):
     check_arguments(name, args)
     if name == "create_bill":
@@ -359,6 +447,8 @@ def validate_commitment_tool(name, args):
 def validate(name, args):
     if name in COMMITMENT_TOOLS:
         return validate_commitment_tool(name, args)
+    if name in MEMORY_TOOLS:
+        return validate_memory_tool(name, args)
     if name in ("record_expense", "record_income"):
         kind = "expense" if name == "record_expense" else "income"
         normalized = {
@@ -406,6 +496,62 @@ def execute(name, args, user_id):
             "source": args["source"],
             "category": args["category"]["category_name"],
         }
+    if name == "save_fact":
+        db.execute(
+            "INSERT INTO memory_fact (user_id, topic, value) VALUES (%s, %s, %s) "
+            "ON DUPLICATE KEY UPDATE value = VALUES(value)",
+            (user_id, args["topic"], args["value"]),
+        )
+        return {"topic": args["topic"], "label": args["label"], "value": args["value"]}
+    if name == "search_history":
+        message_sql = (
+            "SELECT body, created_at FROM chat_message "
+            "WHERE user_id = %s AND role = 'user' AND INSTR(body, %s) > 0 "
+        )
+        message_params = [user_id, args["keyword"]]
+        txn_sql = (
+            "SELECT t.txn_id, t.kind, t.amount, t.txn_date, t.source, c.category_name "
+            "FROM transactions t JOIN categories c ON c.category_id = t.category_id "
+            "WHERE t.user_id = %s AND t.deleted_at IS NULL "
+            "AND (INSTR(t.source, %s) > 0 OR INSTR(t.memo, %s) > 0) "
+        )
+        txn_params = [user_id, args["keyword"], args["keyword"]]
+        if args["from"]:
+            message_sql += "AND DATE(created_at) >= %s "
+            txn_sql += "AND t.txn_date >= %s "
+            message_params.append(args["from"])
+            txn_params.append(args["from"])
+        if args["to"]:
+            message_sql += "AND DATE(created_at) <= %s "
+            txn_sql += "AND t.txn_date <= %s "
+            message_params.append(args["to"])
+            txn_params.append(args["to"])
+        message_sql += "ORDER BY message_id DESC LIMIT %s"
+        txn_sql += "ORDER BY t.txn_date DESC, t.txn_id DESC LIMIT %s"
+        message_params.append(HISTORY_ROWS)
+        txn_params.append(HISTORY_ROWS)
+        messages = [
+            {"body": row["body"], "at": row["created_at"].strftime("%Y-%m-%d")}
+            for row in db.fetch_all(message_sql, tuple(message_params))
+        ]
+        transactions = [
+            {
+                "txn_id": row["txn_id"],
+                "kind": row["kind"],
+                "amount": int(row["amount"]),
+                "date": row["txn_date"].isoformat(),
+                "source": row["source"],
+                "category": row["category_name"],
+            }
+            for row in db.fetch_all(txn_sql, tuple(txn_params))
+        ]
+        return {
+            "keyword": args["keyword"],
+            "from": args["from"].isoformat() if args["from"] else None,
+            "to": args["to"].isoformat() if args["to"] else None,
+            "messages": messages,
+            "transactions": transactions,
+        }
     if name == "query_money":
         sql = (
             "SELECT c.category_name AS category, SUM(t.amount) AS total, COUNT(*) AS n "
@@ -431,7 +577,7 @@ def execute(name, args, user_id):
 
 
 def needs_confirmation(name, args, user_text):
-    if name == "query_money":
+    if name == "query_money" or name in MEMORY_TOOLS:
         return None
     try:
         amount = int(args.get("amount"))
