@@ -24,7 +24,7 @@ You talk to it like a person. 「今日 ランチ 850円」 → it files 850 und
 
 ### Definition of done
 
-A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees a **confirm card with the resolved date** (correct behaviour — see §2), undoes one entry, photographs three receipts and clears all three cards in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
+A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees it **filed at once with the resolved date** (see §2), undoes one entry, photographs three receipts and clears all three cards in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
 
 ---
 
