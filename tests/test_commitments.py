@@ -247,6 +247,7 @@ class CommitmentTests(unittest.TestCase):
                 "create_installment",
                 "list_commitments",
                 "mark_paid",
+                "correct_expense",
                 "save_fact",
                 "search_history",
             ],
@@ -750,45 +751,49 @@ class ChatCommitmentFlowTests(unittest.TestCase):
             (user_id,),
         )["message_id"]
 
-    def test_payment_proposal_writes_nothing_until_confirmed(self):
+    def test_payment_proposal_remains_plain_text_and_typed_payment_saves_and_undoes(self):
         bill = self.make_due_bill(self.user_id, "家賃チャット")
         self.assertEqual(service.propose_payment(self.user_id, {"commitment_id": bill["id"]})["type"], "proposal")
-        self.assertEqual(
-            count_rows(
-                "SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)
-            ),
-            0,
-        )
         message_id = self.last_message(self.user_id)
         row = db.fetch_one(
             "SELECT message_id, role, body, payload FROM chat_message WHERE message_id = %s",
             (message_id,),
         )
         row["payload"] = json.loads(row["payload"])
-        self.assertEqual(row["payload"]["preview"]["amount"], 85000)
-        self.assertIn("85000", json.dumps(row["payload"], ensure_ascii=False))
         from app.main import app
 
-        env = app.state.templates.env
-        card = env.get_template("_commitment_msg.html").render(m=row, csrf_token="t", categories=[])
+        card = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=row, csrf_token="t", categories=[]
+        )
         self.assertIn("この記録は保存されていません。", card)
-        self.assertIn("家賃チャット", card)
         self.assertNotIn("<form", card)
         self.assertNotIn("<button", card)
-        self.assertNotIn("記録しますか", card)
-        self.assertNotIn("支払った", card)
-        self.assertNotIn("やめる", card)
         self.assertNotIn("/chat/confirm/{}".format(message_id), card)
-        saved = service.confirm(self.user_id, message_id, {})
-        self.assertIsNotNone(saved)
-        self.assertEqual(saved["commitment_id"], bill["id"])
-        linked = db.fetch_one(
-            "SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s AND commitment_id = %s",
-            (self.user_id, bill["id"]),
+
+        due = self.commitment_row(bill["id"])["next_due_date"]
+        before_txns = self.txn_count(self.user_id)
+        key = service.new_turn_key()
+        anchor = service.claim_turn(self.user_id, key, "支払いました")
+        result = {
+            "calls": [{"name": "mark_paid", "args": {"commitment_id": bill["id"]}}],
+            "text": "",
+        }
+        with mock.patch.object(toolbox, "today_jst", return_value=due):
+            outcome = service.prepare_turn(self.user_id, "支払いました", due, result)
+            self.assertEqual(outcome["kind"], "payment")
+            finished = service.finish_turn(self.user_id, anchor, outcome)
+        self.assertTrue(finished["ok"])
+        self.assertEqual(self.txn_count(self.user_id), before_txns + 1)
+        self.assertEqual(int(self.commitment_row(bill["id"])["paid_count"]), 1)
+        saved_card = db.fetch_one(
+            "SELECT payload FROM chat_message WHERE message_id = %s", (finished["reply_message_id"],)
         )
-        self.assertEqual(int(linked["n"]), 1)
-        self.assertIsNone(service.confirm(self.user_id, message_id, {}))
-        self.assertEqual(int(self.commitment_count(bill["id"])), 1)
+        self.assertEqual(json.loads(saved_card["payload"])["type"], "saved")
+        self.assertEqual(service.undo_transaction(self.user_id, finished["txn_id"]), "undone")
+        self.assertEqual(self.txn_count(self.user_id), before_txns)
+        restored = self.commitment_row(bill["id"])
+        self.assertEqual(int(restored["paid_count"]), 0)
+        self.assertEqual(restored["next_due_date"], due)
 
     def test_invented_and_foreign_commitment_ids_are_refused(self):
         foreign = self.make_due_bill(self.other_id, "他人の水道代")

@@ -434,6 +434,24 @@ def finish_turn(user_id, anchor, outcome):
                 txn_id = target["txn"]["txn_id"]
                 body = CORRECTION_ACK_BODY
                 reply = {"type": "text"}
+        elif outcome["kind"] == "payment":
+            try:
+                saved = commitment_store.mark_paid(
+                    cur,
+                    user_id,
+                    outcome["commitment_id"],
+                    date.fromisoformat(outcome["expected_due_date"]),
+                    outcome["expected_last_txn_id"],
+                    "chat",
+                )
+            except commitment_store.CommitmentError as exc:
+                code = str(exc)
+                body = PAYMENT_ERROR_BODY.get(code, "支払いを記録できませんでした。")
+                reply = {"type": "error", "code": code}
+            else:
+                txn_id = saved["txn_id"]
+                body = "支払いを記録しました: " + describe(saved)
+                reply = {"type": "saved", "txn": saved}
         elif outcome["kind"] == "commitment":
             created = commitment_store.create_commitment(cur, user_id, outcome["spec"])
             commitment = commitment_card(created)
@@ -748,7 +766,12 @@ def prepare_turn(user_id, text, turn_day, result):
         payload, body, error = payment_message(user_id, normalized)
         if error:
             return {"kind": "reply", "body": body, "payload": {"type": "error", "code": error}}
-        return {"kind": "reply", "body": body, "payload": payload}
+        return {
+            "kind": "payment",
+            "commitment_id": payload["commitment_id"],
+            "expected_due_date": payload["expected_due_date"],
+            "expected_last_txn_id": payload["expected_last_txn_id"],
+        }
     if name == "query_money":
         data = toolbox.execute("query_money", normalized, user_id)
         return {"kind": "reply", "body": format_answer(data), "payload": {"type": "answer", "data": data}}
