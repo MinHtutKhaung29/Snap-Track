@@ -11,9 +11,4 @@
 .item .sheet{background:var(--field)}
 .item .sheet .row{padding:0 12px}
 .flag{font-style:normal;font-size:var(--t5);color:var(--ng)}
-.pay-form{margin:12px 0 0}
-.pay-form button{width:100%;min-height:44px;border:0;border-radius:12px;font-family:inherit;font-size:var(--t3);font-weight:600;cursor:pointer}
-.pay-form .primary{min-height:44px;font-size:var(--t3)}
-.pay-form .ghost{border:1px solid var(--line-strong);color:var(--muted);font-weight:500}
-.pay-form .ghost:disabled{color:var(--off)}
 .item .hint{margin:8px 0 0;font-size:var(--t5)}
