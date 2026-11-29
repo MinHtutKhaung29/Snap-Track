@@ -21,6 +21,21 @@ INVALID_BODY = "うまく理解できませんでした。金額と日付をも�
 COMMITMENT_INVALID_BODY = "支払い予定を作成できませんでした。内容をもう一度教えてください。"
 STALE_DATE_BODY = "初回の日付が変わりました。支払い予定をもう一度送ってください。"
 STALE_CATEGORY_BODY = "カテゴリが変わりました。支払い予定をもう一度送ってください。"
+CORRECTION_ACK_BODY = "記録を直しました。"
+CORRECTION_NOT_FOUND_BODY = "直せる記録が見つかりませんでした。"
+CORRECTION_SAME_AMOUNT_BODY = "現在の金額と同じです。新しい金額を教えてください。"
+CORRECTION_INVALID_BODY = "修正内容を確認できませんでした。もう一度教えてください。"
+
+CORRECTION_MISSING_QUESTION = {
+    "amount": "新しい金額を教えてください。",
+    "source": "正しい店名を教えてください。",
+    "category_code": "正しいカテゴリを教えてください。",
+}
+
+CORRECTION_JP_FIELD = re.compile(r"金額|店名|お店|分類|カテゴリ")
+CORRECTION_JP_VERB = re.compile(r"違う|間違い|直して|変更")
+CORRECTION_EN_FIELD = re.compile(r"\b(?:amount|shop|category)\b", re.IGNORECASE)
+CORRECTION_EN_VERB = re.compile(r"\b(?:wrong|correct|change)\b", re.IGNORECASE)
 
 CREATION_MISSING_QUESTION = (
     ("title", "何の支払いか教えてください。"),
@@ -35,6 +50,9 @@ SYSTEM = (
     "今日は {today} です。ユーザーは日本語・英語・混在で話します。"
     "使った金額やもらった金額を伝えられたら、その金額で record_expense か record_income を呼んでください。"
     "金額はその発言に書かれた数字だけを使い、推測してはいけません。"
+    "直前の記録の金額・店名・カテゴリを直すときは、新しい記録を作らず correct_expense を呼んでください。"
+    "correct_expense には直す項目名（fields）と新しい値だけを渡し、IDや古い金額は渡してはいけません。"
+    "新しい値が書かれていないときはツールを呼ばず、その項目だけを1文で短く聞き返してください。"
     "日付とカテゴリは文脈から決めてよく、日付を聞き返してはいけません。"
     "毎月の支払いや分割払いの登録には create_bill か create_installment を使い、金額（分割は総額）は発言に書かれた数字だけを使ってください。"
     "支払日や回数など必要な情報が足りなければ1文だけ短く質問してください。"
@@ -250,7 +268,15 @@ def recoverable_draft(user_id):
     return {"message_id": row["message_id"], "text": row["body"], "key": payload.get("key")}
 
 
-def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False, commitment_id=None):
+def turn_result(
+    anchor,
+    reply_payload,
+    reply_id,
+    txn_id=None,
+    replayed=False,
+    commitment_id=None,
+    refresh_message_id=None,
+):
     result = {
         "ok": True,
         "type": reply_payload.get("type") or "text",
@@ -263,11 +289,14 @@ def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False, co
     }
     if commitment_id is not None:
         result["commitment_id"] = commitment_id
+    if refresh_message_id is not None:
+        result["refresh_message_id"] = refresh_message_id
     return result
 
 
 def replay_turn(user_id, anchor):
     reply_id = anchor["payload"].get("reply_id")
+    refresh_message_id = anchor["payload"].get("refresh_message_id")
     reply = None
     if reply_id:
         reply = db.fetch_one(
@@ -276,8 +305,22 @@ def replay_turn(user_id, anchor):
         )
     reply_payload = message_payload(reply)
     txn_id = (reply_payload.get("txn") or {}).get("txn_id")
+    if txn_id is None and refresh_message_id:
+        refreshed = db.fetch_one(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s",
+            (refresh_message_id, user_id),
+        )
+        txn_id = (message_payload(refreshed).get("txn") or {}).get("txn_id")
     commitment_id = (reply_payload.get("commitment") or {}).get("id")
-    return turn_result(anchor, reply_payload, reply_id, txn_id, replayed=True, commitment_id=commitment_id)
+    return turn_result(
+        anchor,
+        reply_payload,
+        reply_id,
+        txn_id,
+        replayed=True,
+        commitment_id=commitment_id,
+        refresh_message_id=refresh_message_id,
+    )
 
 
 def handle_turn(user_id, text, turn_key=None):
@@ -348,11 +391,43 @@ def finish_turn(user_id, anchor, outcome):
             return replay_turn(user_id, dict(anchor, payload=payload))
         txn_id = None
         commitment_id = None
+        refresh_message_id = None
         if outcome["kind"] == "save":
             saved = save_in_cursor(cur, outcome["args"], user_id)
             txn_id = saved["txn_id"]
             body = "記録しました: " + describe(saved)
             reply = {"type": "saved", "txn": saved}
+        elif outcome["kind"] == "correct":
+            patch = outcome["patch"]
+            target = find_correction_target_in_cursor(cur, user_id, for_update=True)
+            if target is None:
+                body = CORRECTION_NOT_FOUND_BODY
+                reply = {"type": "text"}
+            elif "amount" in patch["fields"] and patch["amount"] == int(target["txn"]["amount"]):
+                body = CORRECTION_SAME_AMOUNT_BODY
+                reply = {"type": "error", "code": "amount_unchanged"}
+            elif not toolbox.apply_correction_in_cursor(cur, user_id, target["txn"]["txn_id"], patch):
+                body = CORRECTION_NOT_FOUND_BODY
+                reply = {"type": "text"}
+            else:
+                updated_payload = dict(target["payload"])
+                updated_txn = dict(updated_payload.get("txn") or {})
+                if "amount" in patch["fields"]:
+                    updated_txn["amount"] = patch["amount"]
+                if "source" in patch["fields"]:
+                    updated_txn["source"] = patch["source"]
+                if "category_code" in patch["fields"]:
+                    updated_txn["category"] = patch["category"]["category_name"]
+                updated_payload["txn"] = updated_txn
+                updated_body = "記録しました: " + describe(updated_txn)
+                cur.execute(
+                    "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
+                    (updated_body, json.dumps(updated_payload, ensure_ascii=False), target["message_id"], user_id),
+                )
+                refresh_message_id = target["message_id"]
+                txn_id = target["txn"]["txn_id"]
+                body = CORRECTION_ACK_BODY
+                reply = {"type": "text"}
         elif outcome["kind"] == "commitment":
             created = commitment_store.create_commitment(cur, user_id, outcome["spec"])
             commitment = commitment_card(created)
@@ -374,19 +449,151 @@ def finish_turn(user_id, anchor, outcome):
         reply_id = insert_reply(cur, user_id, body, reply)
         payload["state"] = "done"
         payload["reply_id"] = reply_id
+        if refresh_message_id is not None:
+            payload["refresh_message_id"] = refresh_message_id
         cur.execute(
             "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
             (json.dumps(payload, ensure_ascii=False), message_id, user_id),
         )
-    return turn_result(anchor, reply, reply_id, txn_id, commitment_id=commitment_id)
+    return turn_result(
+        anchor,
+        reply,
+        reply_id,
+        txn_id,
+        commitment_id=commitment_id,
+        refresh_message_id=refresh_message_id,
+    )
+
+
+def is_correction_text(text):
+    cleaned = toolbox.normalize(text)
+    has_field = bool(CORRECTION_JP_FIELD.search(cleaned) or CORRECTION_EN_FIELD.search(cleaned))
+    has_verb = bool(CORRECTION_JP_VERB.search(cleaned) or CORRECTION_EN_VERB.search(cleaned))
+    return has_field and has_verb
+
+
+def correction_field_hint(text):
+    cleaned = toolbox.normalize(text)
+    if "金額" in cleaned or re.search(r"\bamount\b", cleaned, re.IGNORECASE):
+        return "amount"
+    if "店名" in cleaned or "お店" in cleaned or re.search(r"\bshop\b", cleaned, re.IGNORECASE):
+        return "source"
+    if "分類" in cleaned or "カテゴリ" in cleaned or re.search(r"\bcategory\b", cleaned, re.IGNORECASE):
+        return "category_code"
+    return None
+
+
+def find_correction_target_in_cursor(cur, user_id, for_update=False):
+    lock = " FOR UPDATE" if for_update else ""
+    cur.execute(
+        "SELECT message_id, body, payload, created_at FROM chat_message "
+        "WHERE user_id = %s AND role = 'assistant' "
+        "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.type')) IN ('saved', 'undone') "
+        "ORDER BY message_id DESC LIMIT 1" + lock,
+        (user_id,),
+    )
+    msg = cur.fetchone()
+    if msg is None:
+        return None
+    payload = message_payload(msg)
+    if payload.get("type") != "saved":
+        return None
+    txn_id = (payload.get("txn") or {}).get("txn_id")
+    if not toolbox.is_int(txn_id):
+        return None
+    cur.execute(
+        "SELECT txn_id, kind, amount, txn_date, category_id, source, memo, receipt_id, "
+        "commitment_id, deleted_at, created_at, "
+        "(created_at >= NOW() - INTERVAL 24 HOUR) AS within_24h "
+        "FROM transactions WHERE txn_id = %s AND user_id = %s" + lock,
+        (txn_id, user_id),
+    )
+    txn = cur.fetchone()
+    if txn is None:
+        return None
+    if txn["deleted_at"] is not None:
+        return None
+    if txn["kind"] != "expense":
+        return None
+    if txn["commitment_id"] is not None:
+        return None
+    if not txn["within_24h"]:
+        return None
+    return {"message_id": msg["message_id"], "payload": payload, "txn": txn}
+
+
+def find_correction_target(user_id):
+    with db.cursor() as cur:
+        return find_correction_target_in_cursor(cur, user_id, for_update=False)
+
+
+def missing_correction_question(fields, args):
+    for field in fields:
+        value = args.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return CORRECTION_MISSING_QUESTION[field]
+    return None
+
+
+def prepare_correction(user_id, text, args):
+    target = find_correction_target(user_id)
+    if target is None:
+        return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
+    if not isinstance(args, dict):
+        return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    fields = args.get("fields")
+    if (
+        not isinstance(fields, list)
+        or not fields
+        or any(not isinstance(f, str) or f not in toolbox.CORRECTION_FIELDS for f in fields)
+        or len(set(fields)) != len(fields)
+    ):
+        return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    allowed = set(fields) | {"fields"}
+    if any(key not in allowed for key in args):
+        return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    question = missing_correction_question(fields, args)
+    if question:
+        return {"kind": "reply", "body": question, "payload": {"type": "text"}}
+    if "amount" in fields:
+        error = toolbox.record_amount_error(args.get("amount"), text)
+        if error:
+            return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+    try:
+        normalized = toolbox.validate("correct_expense", args)
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    if "amount" in normalized["fields"] and normalized["amount"] == int(target["txn"]["amount"]):
+        return {
+            "kind": "reply",
+            "body": CORRECTION_SAME_AMOUNT_BODY,
+            "payload": {"type": "error", "code": "amount_unchanged"},
+        }
+    return {"kind": "correct", "patch": normalized}
+
+
+def prepare_correction_fallback(user_id, text):
+    target = find_correction_target(user_id)
+    if target is None:
+        return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
+    field = correction_field_hint(text)
+    if field:
+        return {"kind": "reply", "body": CORRECTION_MISSING_QUESTION[field], "payload": {"type": "text"}}
+    return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
 
 
 def prepare_turn(user_id, text, turn_day, result):
     if not result["calls"]:
+        if is_correction_text(text) and find_correction_target(user_id) is None:
+            return {"kind": "reply", "body": CORRECTION_NOT_FOUND_BODY, "payload": {"type": "text"}}
         return {"kind": "reply", "body": result["text"] or INVALID_BODY, "payload": {"type": "text"}}
     call = result["calls"][0]
     name = call.get("name")
     args = call.get("args") or {}
+    if name == "correct_expense":
+        return prepare_correction(user_id, text, args)
+    if name == "record_expense" and is_correction_text(text):
+        return prepare_correction_fallback(user_id, text)
     if name in ("record_expense", "record_income"):
         return prepare_record(text, turn_day, name, args)
     if name in toolbox.CREATION_TOOLS:
