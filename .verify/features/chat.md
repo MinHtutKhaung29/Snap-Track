@@ -1,12 +1,12 @@
 # Chat (home surface)
 
-One permanent thread per user. A money message with a literal amount in the user's own digits is saved in the same turn and shown with one Undo. Nothing waits behind a confirm card except commitment changes.
+One permanent thread per user. Ordinary expense/income records and commitment creation (bills and installments) with a literal amount (or installment total) in the user's own digits save at once in the same turn and show a result card with a 24 h Undo. Only receipt review still asks.
 
 ## Sub-features
 
-- Type a sentence and have an expense or income filed in the same turn
-- Literal amount evidence: the amount must appear in the message, and the date is resolved on the server (`先週` → the previous Monday–Sunday, no date token → the turn day)
-- Undo a saved entry within 24h (`取り消す`)
+- Type a sentence and have an expense, income, bill, or installment filed in the same turn
+- Literal amount evidence: the amount (or installment total, never the monthly quotient) must appear in the message, and ordinary record dates are resolved on the server (`先週` → the previous Monday–Sunday, no date token → the turn day)
+- Undo a saved entry within 24h (`取り消す`) — ledger records via `/undo/{txn_id}` and unpaid auto-created commitments via `/chat/commitments/undo/{message_id}`
 - One Retry action when the provider fails: the draft comes back, the same send key is reused, and a replay returns the first result instead of a second row
 - Ask a question; the total is computed in SQL
 - Camera button hands off to the receipts surface
@@ -39,6 +39,6 @@ page.wait_for_function("() => document.getElementById('chat-form').dataset.busy 
 - 「来月」 is a future cue and must write nothing. Numbers that are not money must not pass the gate: `2025-11-20` (a date), `10%`, `3個`. `tests/test_gate.py` holds those cases.
 - There is exactly one Retry action: the submit button relabelled 再試行. It never submits itself, and an unchanged retry reuses the send key and the existing bubble. Editing the text or tapping a chip starts a new send.
 - `tests/ui_instant.py --forced-provider` starts its own server and patches `ai.generate` to fail twice, then succeed. That is the only place a provider failure is faked; there is no production fault switch.
-- Old rows still holding an ordinary pending `proposal` render as plain text with 「この記録は保存されていません。」 and no action. Receipt and commitment cards are unchanged.
-- Undo is limited to 24h by database clock; an older row must stay in place and produce 「24時間を過ぎた記録は取り消せません。」.
+- Old rows still holding an ordinary pending `proposal` render as plain text with 「この記録は保存されていません。」 and no action. Legacy pending commitment proposals keep their confirm/cancel buttons; only receipt review still asks for new saves.
+- Undo is limited to 24h in JST; an expired transaction stays in place and produces 「24時間を過ぎた記録は取り消せません。」, while an expired, paid, foreign, or already-canceled commitment undo changes nothing and is idempotent.
 - A double submit must not write twice; `tests/test_confirm.py` proves the turn-key lock and replay.

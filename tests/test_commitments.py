@@ -2,17 +2,18 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import unittest
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from unittest import mock
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 
 from app.chat import service, tools as toolbox
 from app.commitments import store
-from app.shared import db
+from app.shared import ai, db
 
 
 def make_user(label):
@@ -442,19 +443,32 @@ class CommitmentRouteTests(unittest.TestCase):
             "INSERT INTO users (name, email, password_hash) VALUES (%s, %s, %s)",
             ("route owner", cls.email, auth.hash_password(cls.password)),
         )
+        cls.other_email = "cmt-route-other-" + uuid.uuid4().hex + "@example.invalid"
+        cls.other_user_id = db.execute(
+            "INSERT INTO users (name, email, password_hash) VALUES (%s, %s, %s)",
+            ("route other", cls.other_email, auth.hash_password(cls.password)),
+        )
         cls.client = TestClient(app)
         token = csrf_value(cls.client.get("/login").text)
         cls.client.post(
             "/login", data={"email": cls.email, "password": cls.password, "csrf_token": token}
         )
         cls.token = csrf_value(cls.client.get("/commitments").text)
+        cls.other_client = TestClient(app)
+        other_token = csrf_value(cls.other_client.get("/login").text)
+        cls.other_client.post(
+            "/login", data={"email": cls.other_email, "password": cls.password, "csrf_token": other_token}
+        )
+        cls.other_token = csrf_value(cls.other_client.get("/chat").text)
 
     @classmethod
     def tearDownClass(cls):
-        db.execute("DELETE FROM chat_message WHERE user_id = %s", (cls.user_id,))
-        db.execute("DELETE FROM transactions WHERE user_id = %s", (cls.user_id,))
-        db.execute("DELETE FROM commitments WHERE user_id = %s", (cls.user_id,))
-        db.execute("DELETE FROM users WHERE user_id = %s", (cls.user_id,))
+        for uid in (cls.user_id, cls.other_user_id):
+            db.execute("DELETE FROM ai_usage WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM chat_message WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM transactions WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM commitments WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM users WHERE user_id = %s", (uid,))
 
     def make_due_bill(self, title):
         today = store.today_jst()
@@ -542,6 +556,101 @@ class CommitmentRouteTests(unittest.TestCase):
         )
         self.assertEqual(int(row["paid_count"]), 1)
 
+    def test_chat_commitments_undo_route(self):
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        today = store.today_jst()
+        key = service.new_turn_key()
+        call = {
+            "calls": [
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "家賃",
+                        "amount": 80000,
+                        "due_day": 25,
+                        "start_date": today.isoformat(),
+                        "category_code": "daily",
+                    },
+                }
+            ],
+            "text": "",
+        }
+        with mock.patch.object(ai, "generate", return_value=call):
+            sent = self.client.post(
+                "/chat/send",
+                data={"message": "毎月25日 家賃 80000円", "turn_key": key, "csrf_token": self.token},
+            )
+        self.assertEqual(sent.status_code, 200)
+        body = sent.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["type"], "commitment")
+        reply_id = body["reply_message_id"]
+        self.assertIn("¥80,000", body["html"])
+        self.assertIn("家賃", body["html"])
+        self.assertIn("その他", body["html"])
+        self.assertIn("毎月25日", body["html"])
+        self.assertIn("初回", body["html"])
+        self.assertIn("/chat/commitments/undo/{}".format(reply_id), body["html"])
+        self.assertIn("取り消す", body["html"])
+        self.assertNotIn("/chat/confirm/", body["html"])
+        self.assertNotIn("/undo/", body["html"].replace("/chat/commitments/undo/", ""))
+
+        reply_row = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (reply_id,))
+        commitment_id = json.loads(reply_row["payload"])["commitment"]["id"]
+        undo_url = "/chat/commitments/undo/{}".format(reply_id)
+
+        no_csrf = self.client.post(undo_url, follow_redirects=False)
+        self.assertEqual(no_csrf.status_code, 403)
+
+        anon = TestClient(app)
+        anon_csrf = csrf_value(anon.get("/login").text)
+        anon_resp = anon.post(undo_url, data={"csrf_token": anon_csrf}, follow_redirects=False)
+        self.assertEqual(anon_resp.status_code, 303)
+        self.assertEqual(anon_resp.headers["location"], "/login")
+
+        foreign = self.other_client.post(
+            undo_url, data={"csrf_token": self.other_token}, follow_redirects=False
+        )
+        self.assertEqual(foreign.status_code, 303)
+        self.assertEqual(foreign.headers["location"], "/chat")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "active",
+        )
+
+        undone = self.client.post(undo_url, data={"csrf_token": self.token}, follow_redirects=False)
+        self.assertEqual(undone.status_code, 303)
+        self.assertEqual(undone.headers["location"], "/chat")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "canceled",
+        )
+
+        again = self.client.post(undo_url, data={"csrf_token": self.token}, follow_redirects=False)
+        self.assertEqual(again.status_code, 303)
+        self.assertEqual(again.headers["location"], "/chat")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "canceled",
+        )
+
+        with mock.patch.object(ai, "generate", side_effect=ai.AIError("http_500", "no model")):
+            replayed = self.client.post(
+                "/chat/send",
+                data={"message": "毎月25日 家賃 80000円", "turn_key": key, "csrf_token": self.token},
+            )
+        self.assertEqual(replayed.status_code, 200)
+        replayed_body = replayed.json()
+        self.assertTrue(replayed_body["ok"])
+        self.assertEqual(replayed_body["type"], "commitment_undone")
+        self.assertEqual(replayed_body["reply_message_id"], reply_id)
+        self.assertIn("取り消し済み", replayed_body["html"])
+        self.assertNotIn("<form", replayed_body["html"])
+        self.assertNotIn("取り消す", replayed_body["html"])
+
 
 class ChatCommitmentFlowTests(unittest.TestCase):
     @classmethod
@@ -555,6 +664,7 @@ class ChatCommitmentFlowTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         for uid in (cls.user_id, cls.other_id):
+            db.execute("DELETE FROM ai_usage WHERE user_id = %s", (uid,))
             db.execute("DELETE FROM chat_message WHERE user_id = %s", (uid,))
             db.execute("DELETE FROM transactions WHERE user_id = %s", (uid,))
             db.execute("DELETE FROM commitments WHERE user_id = %s", (uid,))
@@ -843,6 +953,537 @@ class ChatCommitmentFlowTests(unittest.TestCase):
         self.assertEqual(legacy_updated_payload["type"], "error")
         self.assertEqual(legacy_updated_payload["code"], "stale")
         self.assertIn("もう一度", legacy_updated["body"])
+
+    def test_auto_creation_replays_once_and_checks_amount(self):
+        from app.main import app
+
+        frozen = date(2026, 11, 28)
+        other_id = db.fetch_one("SELECT category_id FROM categories WHERE kind = 'expense' AND code = 'other'")[
+            "category_id"
+        ]
+        txns_before = count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,))
+        cmts_before = count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,))
+
+        bill_call = {
+            "calls": [
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "家賃",
+                        "amount": 80000,
+                        "due_day": 25,
+                        "start_date": "2026-11-01",
+                        "category_code": "daily",
+                    },
+                }
+            ],
+            "text": "",
+        }
+        bill_key = service.new_turn_key()
+        with mock.patch.object(store, "today_jst", return_value=frozen), mock.patch.object(
+            toolbox, "today_jst", return_value=frozen
+        ), mock.patch.object(ai, "generate", return_value=bill_call):
+            first = service.handle_turn(self.user_id, "毎月25日 家賃 80000円", bill_key)
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["type"], "commitment")
+        self.assertIsNone(first["txn_id"])
+        self.assertFalse(first["replayed"])
+        self.assertIsNotNone(first.get("commitment_id"))
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,)),
+            cmts_before + 1,
+        )
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)),
+            txns_before,
+        )
+        bill_row = db.fetch_one(
+            "SELECT kind, title, amount, category_id, start_date, next_due_date, paid_count, status "
+            "FROM commitments WHERE commitment_id = %s",
+            (first["commitment_id"],),
+        )
+        self.assertEqual(bill_row["kind"], "bill")
+        self.assertEqual(bill_row["title"], "家賃")
+        self.assertEqual(int(bill_row["amount"]), 80000)
+        self.assertEqual(int(bill_row["category_id"]), int(other_id))
+        self.assertEqual((bill_row["start_date"], bill_row["next_due_date"]), (frozen, date(2026, 12, 25)))
+        self.assertEqual((int(bill_row["paid_count"]), bill_row["status"]), (0, "active"))
+
+        reply_row = db.fetch_one(
+            "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE message_id = %s",
+            (first["reply_message_id"],),
+        )
+        reply_row["payload"] = json.loads(reply_row["payload"])
+        self.assertEqual(reply_row["payload"]["type"], "commitment")
+        self.assertIs(reply_row["payload"]["can_undo"], True)
+        card = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=reply_row, csrf_token="tok", categories=[], show_time=True
+        )
+        self.assertIn("¥80,000", card)
+        self.assertIn("家賃", card)
+        self.assertIn("その他", card)
+        self.assertIn("毎月25日", card)
+        self.assertIn("初回", card)
+        self.assertIn("/chat/commitments/undo/{}".format(first["reply_message_id"]), card)
+        self.assertIn("取り消す", card)
+        self.assertNotIn("/chat/confirm/", card)
+        self.assertNotIn("/chat/cancel/", card)
+
+        with mock.patch.object(ai, "generate", side_effect=ai.AIError("http_500", "no model")):
+            replay = service.handle_turn(self.user_id, "毎月25日 家賃 80000円", bill_key)
+        self.assertTrue(replay["ok"])
+        self.assertTrue(replay["replayed"])
+        self.assertEqual(replay["reply_message_id"], first["reply_message_id"])
+        self.assertEqual(replay["commitment_id"], first["commitment_id"])
+        self.assertIsNone(replay["txn_id"])
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,)),
+            cmts_before + 1,
+        )
+
+        inst_call = {
+            "calls": [
+                {
+                    "name": "create_installment",
+                    "args": {
+                        "title": "自動冷蔵庫",
+                        "total_amount": 100000,
+                        "months": 6,
+                        "due_day": 27,
+                        "start_date": "2026-12-01",
+                        "category_code": "daily",
+                    },
+                }
+            ],
+            "text": "",
+        }
+        race_key = service.new_turn_key()
+        race_results = []
+        race_lock = threading.Lock()
+        barrier = threading.Barrier(2)
+
+        def worker():
+            barrier.wait()
+            outcome = service.handle_turn(self.user_id, "来月から 自動冷蔵庫 6回払い 総額100000円 27日払い", race_key)
+            with race_lock:
+                race_results.append(outcome)
+
+        with mock.patch.object(store, "today_jst", return_value=frozen), mock.patch.object(
+            toolbox, "today_jst", return_value=frozen
+        ), mock.patch.object(ai, "generate", return_value=inst_call):
+            threads = [threading.Thread(target=worker) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+
+        self.assertEqual(len(race_results), 2)
+        self.assertTrue(all(item["ok"] for item in race_results))
+        self.assertEqual(len({item["reply_message_id"] for item in race_results}), 1)
+        self.assertEqual(len({item["commitment_id"] for item in race_results}), 1)
+        self.assertTrue(all(item["txn_id"] is None for item in race_results))
+        self.assertEqual(
+            count_rows(
+                "SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s AND title = %s",
+                (self.user_id, "自動冷蔵庫"),
+            ),
+            1,
+        )
+        inst_row = db.fetch_one(
+            "SELECT kind, amount, total_amount, months, paid_count, status "
+            "FROM commitments WHERE commitment_id = %s",
+            (race_results[0]["commitment_id"],),
+        )
+        self.assertEqual(inst_row["kind"], "installment")
+        self.assertEqual((int(inst_row["amount"]), int(inst_row["total_amount"])), (16666, 100000))
+        self.assertEqual((int(inst_row["months"]), int(inst_row["paid_count"])), (6, 0))
+        self.assertEqual(inst_row["status"], "active")
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)),
+            txns_before,
+        )
+
+        before_reject = count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,))
+        bad_cases = [
+            (
+                "毎月25日 家賃",
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "金額なし",
+                        "amount": 80000,
+                        "due_day": 25,
+                        "start_date": "2026-11-28",
+                        "category_code": "other",
+                    },
+                },
+            ),
+            (
+                "毎月25日 家賃 80000円",
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "金額違い",
+                        "amount": 90000,
+                        "due_day": 25,
+                        "start_date": "2026-11-28",
+                        "category_code": "other",
+                    },
+                },
+            ),
+            (
+                "冷蔵庫 6回払い 総額72000円 27日払い",
+                {
+                    "name": "create_installment",
+                    "args": {
+                        "title": "月額誤認",
+                        "total_amount": 12000,
+                        "months": 6,
+                        "due_day": 27,
+                        "start_date": "2026-12-01",
+                        "category_code": "daily",
+                    },
+                },
+            ),
+            (
+                "冷蔵庫 6回払い 毎月12000円 27日払い",
+                {
+                    "name": "create_installment",
+                    "args": {
+                        "title": "総額捏造",
+                        "total_amount": 72000,
+                        "months": 6,
+                        "due_day": 27,
+                        "start_date": "2026-12-01",
+                        "category_code": "daily",
+                    },
+                },
+            ),
+        ]
+        with mock.patch.object(store, "today_jst", return_value=frozen), mock.patch.object(
+            toolbox, "today_jst", return_value=frozen
+        ):
+            for text, call in bad_cases:
+                with mock.patch.object(ai, "generate", return_value={"calls": [call], "text": ""}):
+                    rejected = service.handle_turn(self.user_id, text, service.new_turn_key())
+                self.assertTrue(rejected["ok"])
+                self.assertNotEqual(rejected["type"], "commitment")
+                self.assertNotEqual(rejected["type"], "commitment_proposal")
+                self.assertIsNone(rejected["txn_id"])
+
+            missing_due = {
+                "calls": [
+                    {
+                        "name": "create_bill",
+                        "args": {
+                            "title": "家賃",
+                            "amount": 80000,
+                            "start_date": "2026-11-28",
+                            "category_code": "other",
+                        },
+                    }
+                ],
+                "text": "",
+            }
+            with mock.patch.object(ai, "generate", return_value=missing_due):
+                asked_due = service.handle_turn(self.user_id, "家賃 80000円", service.new_turn_key())
+            self.assertTrue(asked_due["ok"])
+            self.assertEqual(asked_due["type"], "text")
+
+            missing_months = {
+                "calls": [
+                    {
+                        "name": "create_installment",
+                        "args": {
+                            "title": "冷蔵庫",
+                            "total_amount": 72000,
+                            "due_day": 27,
+                            "start_date": "2026-12-01",
+                            "category_code": "daily",
+                        },
+                    }
+                ],
+                "text": "",
+            }
+            with mock.patch.object(ai, "generate", return_value=missing_months):
+                asked_months = service.handle_turn(
+                    self.user_id, "冷蔵庫 分割 総額72000円 27日払い", service.new_turn_key()
+                )
+            self.assertTrue(asked_months["ok"])
+            self.assertEqual(asked_months["type"], "text")
+
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,)),
+            before_reject,
+        )
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM transactions WHERE user_id = %s", (self.user_id,)),
+            txns_before,
+        )
+
+    def test_auto_creation_undo_is_scoped_and_expires(self):
+        from app.main import app
+
+        today = store.today_jst()
+        call = {
+            "calls": [
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "取消確認 水道",
+                        "amount": 4500,
+                        "due_day": 20,
+                        "start_date": today.isoformat(),
+                        "category_code": "utility",
+                    },
+                }
+            ],
+            "text": "",
+        }
+        key = service.new_turn_key()
+        with mock.patch.object(ai, "generate", return_value=call):
+            saved = service.handle_turn(self.user_id, "毎月20日 取消確認 水道 4500円", key)
+        reply_id = saved["reply_message_id"]
+        commitment_id = saved["commitment_id"]
+
+        self.assertEqual(service.undo_creation(self.other_id, reply_id), "ignored")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "active",
+        )
+
+        msg_created = db.fetch_one("SELECT created_at FROM chat_message WHERE message_id = %s", (reply_id,))[
+            "created_at"
+        ]
+        msg_count_before = count_rows(
+            "SELECT COUNT(*) AS n FROM chat_message WHERE user_id = %s", (self.user_id,)
+        )
+        with mock.patch.object(
+            store, "now_jst", return_value=store.as_jst(msg_created) + timedelta(hours=24, seconds=1)
+        ):
+            self.assertEqual(service.undo_creation(self.user_id, reply_id), "expired")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "active",
+        )
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM chat_message WHERE user_id = %s", (self.user_id,)),
+            msg_count_before,
+        )
+
+        self.assertEqual(service.undo_creation(self.user_id, reply_id), "undone")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "canceled",
+        )
+        undone_row = db.fetch_one(
+            "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE message_id = %s",
+            (reply_id,),
+        )
+        undone_row["payload"] = json.loads(undone_row["payload"])
+        self.assertEqual(undone_row["payload"]["type"], "commitment_undone")
+        self.assertIs(undone_row["payload"]["can_undo"], False)
+        undone_html = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=undone_row, csrf_token="tok", categories=[], show_time=True
+        )
+        self.assertIn("取り消し済み", undone_html)
+        self.assertNotIn("<form", undone_html)
+        self.assertNotIn("取り消す", undone_html)
+
+        self.assertEqual(service.undo_creation(self.user_id, reply_id), "ignored")
+        self.assertEqual(
+            db.fetch_one("SELECT status FROM commitments WHERE commitment_id = %s", (commitment_id,))["status"],
+            "canceled",
+        )
+
+        cmts_after_undo = count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,))
+        with mock.patch.object(ai, "generate", side_effect=ai.AIError("http_500", "no model")):
+            replayed = service.handle_turn(self.user_id, "毎月20日 取消確認 水道 4500円", key)
+        self.assertTrue(replayed["ok"])
+        self.assertTrue(replayed["replayed"])
+        self.assertEqual(replayed["type"], "commitment_undone")
+        self.assertEqual(replayed["reply_message_id"], reply_id)
+        self.assertEqual(
+            count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (self.user_id,)),
+            cmts_after_undo,
+        )
+
+        expired_call = {
+            "calls": [
+                {
+                    "name": "create_bill",
+                    "args": {
+                        "title": "期限後取消確認",
+                        "amount": 3200,
+                        "due_day": 15,
+                        "start_date": today.isoformat(),
+                        "category_code": "utility",
+                    },
+                }
+            ],
+            "text": "",
+        }
+        with mock.patch.object(ai, "generate", return_value=expired_call):
+            old_saved = service.handle_turn(
+                self.user_id, "毎月15日 期限後取消確認 3200円", service.new_turn_key()
+            )
+        db.execute(
+            "UPDATE chat_message SET created_at = NOW() - INTERVAL 25 HOUR WHERE message_id = %s",
+            (old_saved["reply_message_id"],),
+        )
+        db.execute(
+            "UPDATE commitments SET created_at = NOW() - INTERVAL 25 HOUR WHERE commitment_id = %s",
+            (old_saved["commitment_id"],),
+        )
+        self.assertEqual(service.undo_creation(self.user_id, old_saved["reply_message_id"]), "expired")
+        self.assertEqual(
+            db.fetch_one(
+                "SELECT status FROM commitments WHERE commitment_id = %s", (old_saved["commitment_id"],)
+            )["status"],
+            "active",
+        )
+
+        legacy_raw = {
+            "title": "旧確定ガード",
+            "amount": 6000,
+            "due_day": 20,
+            "start_date": today.isoformat(),
+            "category_code": "utility",
+        }
+        legacy_norm = toolbox.validate("create_bill", legacy_raw)
+        service.propose_creation(self.user_id, "create_bill", legacy_raw, legacy_norm)
+        legacy_msg_id = self.last_message(self.user_id)
+        legacy_created = service.confirm(self.user_id, legacy_msg_id, {})
+        self.assertIsNotNone(legacy_created)
+        self.assertIsNone(service.confirm(self.user_id, legacy_msg_id, {}))
+        self.assertEqual(service.undo_creation(self.user_id, legacy_msg_id), "ignored")
+        self.assertEqual(
+            db.fetch_one(
+                "SELECT status FROM commitments WHERE commitment_id = %s", (legacy_created["id"],)
+            )["status"],
+            "active",
+        )
+        legacy_row = db.fetch_one(
+            "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE message_id = %s",
+            (legacy_msg_id,),
+        )
+        legacy_row["payload"] = json.loads(legacy_row["payload"])
+        legacy_html = app.state.templates.env.get_template("_commitment_msg.html").render(
+            m=legacy_row, csrf_token="tok", categories=[], show_time=True
+        )
+        self.assertNotIn("/chat/commitments/undo/", legacy_html)
+        self.assertIn("/commitments", legacy_html)
+
+    def test_auto_creation_undo_refuses_paid_schedule(self):
+        today = store.today_jst()
+        paid_user = make_user("chatpaid")
+        try:
+            call = {
+                "calls": [
+                    {
+                        "name": "create_bill",
+                        "args": {
+                            "title": "支払済取消不可",
+                            "amount": 5500,
+                            "due_day": today.day,
+                            "start_date": today.isoformat(),
+                            "category_code": "utility",
+                        },
+                    }
+                ],
+                "text": "",
+            }
+            with mock.patch.object(ai, "generate", return_value=call):
+                saved = service.handle_turn(
+                    paid_user, "毎月{}日 支払済取消不可 5500円".format(today.day), service.new_turn_key()
+                )
+            reply_id = saved["reply_message_id"]
+            commitment_id = saved["commitment_id"]
+
+            with db.cursor(commit=True) as cur:
+                paid = store.mark_paid(cur, paid_user, commitment_id, as_of=today)
+            msg_count_before = count_rows(
+                "SELECT COUNT(*) AS n FROM chat_message WHERE user_id = %s", (paid_user,)
+            )
+            self.assertEqual(service.undo_creation(paid_user, reply_id), "paid")
+            row = db.fetch_one(
+                "SELECT status, paid_count FROM commitments WHERE commitment_id = %s", (commitment_id,)
+            )
+            self.assertEqual((row["status"], int(row["paid_count"])), ("active", 1))
+            card = db.fetch_one("SELECT payload FROM chat_message WHERE message_id = %s", (reply_id,))
+            self.assertEqual(json.loads(card["payload"])["type"], "commitment")
+            txn = db.fetch_one("SELECT deleted_at FROM transactions WHERE txn_id = %s", (paid["txn_id"],))
+            self.assertIsNone(txn["deleted_at"])
+            self.assertEqual(
+                count_rows("SELECT COUNT(*) AS n FROM chat_message WHERE user_id = %s", (paid_user,)),
+                msg_count_before,
+            )
+
+            live_call = {
+                "calls": [
+                    {
+                        "name": "create_bill",
+                        "args": {
+                            "title": "紐付取引あり取消不可",
+                            "amount": 6500,
+                            "due_day": today.day,
+                            "start_date": today.isoformat(),
+                            "category_code": "utility",
+                        },
+                    }
+                ],
+                "text": "",
+            }
+            with mock.patch.object(ai, "generate", return_value=live_call):
+                linked = service.handle_turn(
+                    paid_user, "毎月{}日 紐付取引あり取消不可 6500円".format(today.day), service.new_turn_key()
+                )
+            db.execute(
+                "INSERT INTO transactions (user_id, kind, amount, txn_date, category_id, source, commitment_id, source_kind) "
+                "VALUES (%s, 'expense', 6500, %s, %s, %s, %s, 'manual')",
+                (paid_user, today, self.category_id, "紐付取引あり取消不可", linked["commitment_id"]),
+            )
+            self.assertEqual(service.undo_creation(paid_user, linked["reply_message_id"]), "paid")
+            self.assertEqual(
+                db.fetch_one(
+                    "SELECT status FROM commitments WHERE commitment_id = %s", (linked["commitment_id"],)
+                )["status"],
+                "active",
+            )
+
+            rollback_call = {
+                "calls": [
+                    {
+                        "name": "create_bill",
+                        "args": {
+                            "title": "ロールバック確認",
+                            "amount": 7000,
+                            "due_day": 10,
+                            "start_date": today.isoformat(),
+                            "category_code": "utility",
+                        },
+                    }
+                ],
+                "text": "",
+            }
+            before_roll = count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (paid_user,))
+            with mock.patch.object(ai, "generate", return_value=rollback_call), mock.patch.object(
+                service, "insert_reply", side_effect=RuntimeError("boom")
+            ):
+                with self.assertRaises(RuntimeError):
+                    service.handle_turn(
+                        paid_user, "毎月10日 ロールバック確認 7000円", service.new_turn_key()
+                    )
+            self.assertEqual(
+                count_rows("SELECT COUNT(*) AS n FROM commitments WHERE user_id = %s", (paid_user,)),
+                before_roll,
+            )
+        finally:
+            db.execute("DELETE FROM ai_usage WHERE user_id = %s", (paid_user,))
+            db.execute("DELETE FROM chat_message WHERE user_id = %s", (paid_user,))
+            db.execute("DELETE FROM transactions WHERE user_id = %s", (paid_user,))
+            db.execute("DELETE FROM commitments WHERE user_id = %s", (paid_user,))
+            db.execute("DELETE FROM users WHERE user_id = %s", (paid_user,))
 
     def commitment_count(self, commitment_id):
         return count_rows(

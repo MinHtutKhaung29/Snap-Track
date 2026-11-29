@@ -8,7 +8,12 @@ from app.shared import auth, csrf, db
 
 router = APIRouter()
 
-COMMITMENT_CARD_TYPES = ("commitment_proposal", "commitment_payment", "commitment")
+COMMITMENT_CARD_TYPES = (
+    "commitment_proposal",
+    "commitment_payment",
+    "commitment",
+    "commitment_undone",
+)
 PENDING_TYPES = ("commitment_proposal", "commitment_payment")
 
 
@@ -181,6 +186,16 @@ def chat_cancel(request: Request, message_id: int, csrf_token: str = Form("")):
                 "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
                 ("キャンセルしました。", json.dumps(payload, ensure_ascii=False), message_id, _uid(user)),
             )
+    return RedirectResponse("/chat", status_code=303)
+
+
+@router.post("/chat/commitments/undo/{message_id}")
+def chat_undo_creation(request: Request, message_id: int, csrf_token: str = Form("")):
+    csrf.verify_token(request, csrf_token)
+    user = auth.current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    service.undo_creation(_uid(user), message_id)
     return RedirectResponse("/chat", status_code=303)
 
 

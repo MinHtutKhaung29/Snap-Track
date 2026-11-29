@@ -38,11 +38,12 @@ A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and se
 | Chat, amount present, date missing or inferred (`先週`, or a model-supplied date) | **auto-commit** with the resolved date — the previous Monday–Sunday for `先週`, otherwise the turn day — + undo card. No confirm card |
 | Chat, amount absent, or a number that is not in the message | ask a short question, or explain that nothing was saved. Never default |
 | Chat, the only date cue points forward (`来月`) | no record, one short explanation |
+| Chat, bill or installment with a literal amount (or installment total) and schedule details | amount or installment total must appear in the normalised message, and the schedule must pass server validation (first due floored at JST today, rent mapped to その他) → **auto-commit** schedule (no ledger row) + 24 h creation undo card; ask one short question if a required schedule value is missing |
 | Photo | **swipe card**, always. The chat model never receives images |
 
 Mechanics: the message is NFKC-normalised and its digits extracted; the proposed amount must appear as a whole token in that digit string, otherwise the tool call is rejected and re-asked once. This is a string check, not a model self-report — that is the whole point.
 
-Three nets on top: every save is undoable for 24 h (`deleted_at`), every row records `source_kind`, and every send carries a turn key, so a retried or replayed send returns its first result instead of writing a second row (`SELECT … FOR UPDATE` on the turn anchor). Ordinary expense and income records never ask for confirmation; commitment changes and receipt review still do.
+Three nets on top: every save is undoable for 24 h (`deleted_at` for transactions, status `canceled` for unpaid auto-created commitments), every ledger row records `source_kind`, and every send carries a turn key, so a retried or replayed send returns its first result instead of writing a second row (`SELECT … FOR UPDATE` on the turn anchor). Ordinary expense and income records and commitment creation save at once with a 24 h undo; only receipt review still asks.
 
 ---
 

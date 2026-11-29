@@ -18,8 +18,17 @@ AMOUNT_ASK_BODY = "金額を教えてください。"
 AMOUNT_WRONG_BODY = "その金額はメッセージにありません。金額を数字でもう一度教えてください。"
 DATE_WRONG_BODY = "その日付では記録できません。いつの記録かもう一度教えてください。"
 INVALID_BODY = "うまく理解できませんでした。金額と日付をもう一度教えてください。"
+COMMITMENT_INVALID_BODY = "支払い予定を作成できませんでした。内容をもう一度教えてください。"
 STALE_DATE_BODY = "初回の日付が変わりました。支払い予定をもう一度送ってください。"
 STALE_CATEGORY_BODY = "カテゴリが変わりました。支払い予定をもう一度送ってください。"
+
+CREATION_MISSING_QUESTION = (
+    ("title", "何の支払いか教えてください。"),
+    ("months", "何回払いか教えてください。"),
+    ("due_day", "毎月何日に支払うか教えてください。"),
+    ("start_date", "いつから始めるか教えてください。"),
+    ("category_code", "カテゴリを教えてください。"),
+)
 
 SYSTEM = (
     "あなたは個人のお金管理アプリ「Snap & Track」の中のアシスタントです。"
@@ -27,6 +36,8 @@ SYSTEM = (
     "使った金額やもらった金額を伝えられたら、その金額で record_expense か record_income を呼んでください。"
     "金額はその発言に書かれた数字だけを使い、推測してはいけません。"
     "日付とカテゴリは文脈から決めてよく、日付を聞き返してはいけません。"
+    "毎月の支払いや分割払いの登録には create_bill か create_installment を使い、金額（分割は総額）は発言に書かれた数字だけを使ってください。"
+    "支払日や回数など必要な情報が足りなければ1文だけ短く質問してください。"
     "合計や履歴の質問には query_money か search_history を使ってください。"
     "お金を記録する話か、質問か、覚えておく話かを見分けてください。"
     "カテゴリは次のコードだけを使います: expense=food,transport,daily,social,utility,other / income=salary,support,other_income。"
@@ -237,8 +248,8 @@ def recoverable_draft(user_id):
     return {"message_id": row["message_id"], "text": row["body"], "key": payload.get("key")}
 
 
-def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False):
-    return {
+def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False, commitment_id=None):
+    result = {
         "ok": True,
         "type": reply_payload.get("type") or "text",
         "retryable": False,
@@ -248,6 +259,9 @@ def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False):
         "reply_message_id": reply_id,
         "txn_id": txn_id,
     }
+    if commitment_id is not None:
+        result["commitment_id"] = commitment_id
+    return result
 
 
 def replay_turn(user_id, anchor):
@@ -260,7 +274,8 @@ def replay_turn(user_id, anchor):
         )
     reply_payload = message_payload(reply)
     txn_id = (reply_payload.get("txn") or {}).get("txn_id")
-    return turn_result(anchor, reply_payload, reply_id, txn_id, replayed=True)
+    commitment_id = (reply_payload.get("commitment") or {}).get("id")
+    return turn_result(anchor, reply_payload, reply_id, txn_id, replayed=True, commitment_id=commitment_id)
 
 
 def handle_turn(user_id, text, turn_key=None):
@@ -330,11 +345,18 @@ def finish_turn(user_id, anchor, outcome):
         if payload.get("state") == "done":
             return replay_turn(user_id, dict(anchor, payload=payload))
         txn_id = None
+        commitment_id = None
         if outcome["kind"] == "save":
             saved = save_in_cursor(cur, outcome["args"], user_id)
             txn_id = saved["txn_id"]
             body = "記録しました: " + describe(saved)
             reply = {"type": "saved", "txn": saved}
+        elif outcome["kind"] == "commitment":
+            created = commitment_store.create_commitment(cur, user_id, outcome["spec"])
+            commitment = commitment_card(created)
+            commitment_id = commitment["id"]
+            body = "支払い予定を作成しました: " + commitment["title"] + " ¥" + contract_amount(commitment["amount"])
+            reply = {"type": "commitment", "commitment": commitment, "can_undo": True}
         elif outcome["kind"] == "fact":
             fact = outcome["fact"]
             cur.execute(
@@ -354,7 +376,7 @@ def finish_turn(user_id, anchor, outcome):
             "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
             (json.dumps(payload, ensure_ascii=False), message_id, user_id),
         )
-    return turn_result(anchor, reply, reply_id, txn_id)
+    return turn_result(anchor, reply, reply_id, txn_id, commitment_id=commitment_id)
 
 
 def prepare_turn(user_id, text, turn_day, result):
@@ -365,13 +387,12 @@ def prepare_turn(user_id, text, turn_day, result):
     args = call.get("args") or {}
     if name in ("record_expense", "record_income"):
         return prepare_record(text, turn_day, name, args)
+    if name in toolbox.CREATION_TOOLS:
+        return prepare_creation(text, name, args)
     try:
         normalized = toolbox.validate(name, args)
     except toolbox.ToolError:
         return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
-    if name in toolbox.CREATION_TOOLS:
-        body, payload = creation_message(name, args, normalized)
-        return {"kind": "reply", "body": body, "payload": payload}
     if name == "list_commitments":
         return {"kind": "reply", "body": commitments_body(user_id, normalized["status"]), "payload": {"type": "text"}}
     if name == "mark_paid":
@@ -388,6 +409,67 @@ def prepare_turn(user_id, text, turn_day, result):
         data = toolbox.execute("search_history", normalized, user_id)
         return {"kind": "reply", "body": format_history(data), "payload": {"type": "text"}}
     return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+
+
+def commitment_spec(normalized):
+    return {
+        "kind": normalized["kind"],
+        "title": normalized["title"],
+        "amount": normalized["amount"],
+        "total_amount": normalized["total_amount"],
+        "months": normalized["months"],
+        "due_day": normalized["due_day"],
+        "start_date": normalized["start_date"],
+        "category_id": normalized["category"]["category_id"],
+        "category_name": normalized["category"]["category_name"],
+    }
+
+
+def commitment_card(created):
+    return {
+        "id": created["id"],
+        "title": created["title"],
+        "kind": created["kind"],
+        "amount": created["total_amount"] if created["kind"] == "installment" else created["amount"],
+        "months": created["months"],
+        "next_due_date": created["next_due_date"].isoformat(),
+        "next_due_date_label": created["next_due_date_label"],
+        "category_name": created["category_name"],
+        "schedule_label": schedule_label(created["kind"], created["due_day"], created["months"]),
+    }
+
+
+def missing_creation_question(name, args):
+    required = set(toolbox.DECL_BY_NAME[name]["parameters"]["required"])
+    for field, question in CREATION_MISSING_QUESTION:
+        if field not in required:
+            continue
+        value = args.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return question
+    return None
+
+
+def prepare_creation(text, name, args):
+    if not isinstance(args, dict):
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    properties = toolbox.DECL_BY_NAME[name]["parameters"]["properties"]
+    if any(key not in properties for key in args):
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    amount_field = "total_amount" if name == "create_installment" else "amount"
+    error = toolbox.record_amount_error(args.get(amount_field), text)
+    if error == "amount_missing":
+        return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}
+    if error:
+        return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+    question = missing_creation_question(name, args)
+    if question:
+        return {"kind": "reply", "body": question, "payload": {"type": "text"}}
+    try:
+        normalized = toolbox.validate(name, args)
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    return {"kind": "commitment", "spec": commitment_spec(normalized)}
 
 
 def prepare_record(text, turn_day, name, args):
@@ -550,17 +632,7 @@ def confirm_creation(cur, user_id, message_id, payload):
     if preview.get("category") != normalized["category"]["category_name"]:
         update_message(cur, user_id, message_id, STALE_CATEGORY_BODY, {"type": "error", "code": "stale"})
         return None
-    spec = {
-        "kind": normalized["kind"],
-        "title": normalized["title"],
-        "amount": normalized["amount"],
-        "total_amount": normalized["total_amount"],
-        "months": normalized["months"],
-        "due_day": normalized["due_day"],
-        "start_date": normalized["start_date"],
-        "category_id": normalized["category"]["category_id"],
-        "category_name": normalized["category"]["category_name"],
-    }
+    spec = commitment_spec(normalized)
     try:
         created = commitment_store.create_commitment(
             cur, user_id, spec, expected_first_due=expected_first_due
@@ -573,24 +645,19 @@ def confirm_creation(cur, user_id, message_id, payload):
             cur,
             user_id,
             message_id,
-            "支払い予定を作成できませんでした。内容をもう一度教えてください。",
+            COMMITMENT_INVALID_BODY,
             {"type": "error", "code": "invalid", "detail": str(exc)},
         )
         return None
-    commitment = {
-        "id": created["id"],
-        "title": created["title"],
-        "kind": created["kind"],
-        "amount": created["total_amount"] if created["kind"] == "installment" else created["amount"],
-        "months": created["months"],
-        "next_due_date": created["next_due_date"].isoformat(),
-        "next_due_date_label": created["next_due_date_label"],
-        "category_name": created["category_name"],
-        "schedule_label": schedule_label(created["kind"], created["due_day"], created["months"]),
-    }
+    commitment = commitment_card(created)
     body = "支払い予定を作成しました: " + commitment["title"] + " ¥" + contract_amount(commitment["amount"])
     update_message(cur, user_id, message_id, body, {"type": "commitment", "commitment": commitment})
     return commitment
+
+
+def undo_creation(user_id, message_id):
+    with db.cursor(commit=True) as cur:
+        return commitment_store.undo_creation(cur, user_id, message_id)
 
 
 def confirm_payment(cur, user_id, message_id, payload):
