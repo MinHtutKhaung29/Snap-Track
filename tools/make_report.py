@@ -409,7 +409,7 @@ __SHOTS__
         <div><b>Pins are measured, not eyeballed.</b> Each pin position comes from the element's real box on the page, so it stays on the right thing if the picture is scaled.</div>
         <div><b>Full-page shots lie about sticky headers.</b> The header is drawn over the thread, which makes the first card look doubled. That is the capture, not a layout bug.</div>
         <div><b>The photo is the repo's own fixture.</b> It proves the flow, not real-receipt reading accuracy.</div>
-        <div><b>Which code these show.</b> A fresh server on 8012 from commit 01838d8, after all M5 work landed.</div>
+        <div><b>Which code these show.</b> A fresh server on 8012 from commit 84579fb, after every M5 code change landed.</div>
         <div><b>All three findings are fixed.</b> F1, F2 and F3 were reproduced first, then fixed at the root and proven by the checks on the left.</div>
       </div>
     </div>
