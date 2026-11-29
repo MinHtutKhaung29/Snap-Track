@@ -7,10 +7,7 @@
   <div class="msg bot intro">
     <p class="hello">こんにちは、{{ user.name }} さん</p>
     <p>支出や質問をそのまま送ってください。</p>
-    <p class="ex">
-      <button type="button" class="chip" data-fill="今日 ランチ 850円">今日 ランチ 850円</button>
-      <button type="button" class="chip" data-fill="今月の食費いくら？">今月の食費いくら？</button>
-    </p>
+    <p>例：今日 ランチ 850円 ／ 今月の食費いくら？</p>
   </div>
   {% endif %}
   {% for m in messages %}
@@ -90,7 +87,6 @@ form.addEventListener('submit',function(e){
     .catch(function(){dots.remove();broken(true);})
     .then(function(){form.dataset.busy='0';btn.disabled=false;bottom();});
 });
-document.querySelectorAll('.chip').forEach(function(c){c.addEventListener('click',function(){ta.value=c.dataset.fill;failed=null;status(false);setRetry(false);fit();ta.focus();});});
 if(form.dataset.retry==='1'&&keyInput.value){failed={text:ta.value,key:keyInput.value,bubble:null};}
 fit();bottom();
 })();
