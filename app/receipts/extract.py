@@ -15,7 +15,8 @@ MIN_YEAR = 2000
 SYSTEM = (
     "You read payment evidence for a Japanese personal expense tracker. "
     "The image may be a paper receipt, a photo of one, a screenshot of a payment app, "
-    "a bank transfer confirmation, an order confirmation, or an invoice. "
+    "a bank transfer confirmation, an order confirmation, an invoice, "
+    "or a photo of something the user bought with no price in the picture. "
     "You extract what is actually visible and never guess: a value you cannot read is null."
 )
 

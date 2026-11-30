@@ -125,7 +125,23 @@ def queue(request: Request):
     return _render_queue(request, user)
 
 
+def _card_state(data, override, force_ask=False):
+    payment = data.get("is_payment")
+    if payment is None:
+        payment = data.get("is_receipt", True)
+    typed = str(override.get("amount") or "")
+    display = int(typed) if typed.isdigit() else (data.get("amount") if payment else None)
+    dated = data.get("date") or override.get("date")
+    return {
+        "mode": "ready" if (payment and display and dated and not force_ask) else "ask",
+        "display_amount": display,
+        "want_amount": not display,
+        "want_date": not dated,
+    }
+
+
 def _render_queue(request, user, error_message=None, override=None, status_code=200, force_ask=False):
+
     return _templates(request).TemplateResponse(
         request,
         "receipts.html",
@@ -288,8 +304,11 @@ def save(
         return _render_queue(
             request, user, error_message=ERROR_MESSAGES["missing_date"], override=kept, status_code=400
         )
+    payment = stored.get("is_payment")
+    if payment is None:
+        payment = stored.get("is_receipt", True)
     args = {
-        "amount": amount or stored.get("amount"),
+        "amount": amount or (stored.get("amount") if payment else None),
         "date": resolved_date,
         "source": shop or stored.get("shop") or stored.get("source"),
         "category_code": category_code or stored.get("category_code") or "other",

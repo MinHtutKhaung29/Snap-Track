@@ -104,10 +104,11 @@ class ChatChromeTests(unittest.TestCase):
         self.assertIn('action="/receipts/upload"', html)
         self.assertIn('name="photo"', html)
         self.assertIn('id="send-btn"', html)
+        self.assertIn('aria-label="送信"', html)
         if expect_retry:
-            self.assertIn(">再試行</button>", html)
+            self.assertIn('data-retry="1"', html)
         else:
-            self.assertIn(">送信</button>", html)
+            self.assertIn('data-retry="0"', html)
 
     def test_empty_chat_has_no_chips_and_keeps_composer(self):
         html = self._get_chat([])

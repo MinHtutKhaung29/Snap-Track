@@ -3,6 +3,8 @@ import re
 import secrets
 from datetime import date
 
+LAST_TIMINGS = {}
+
 from app.commitments import store as commitment_store
 from app.shared import ai, db
 from app.shared.format import jp_date
@@ -61,6 +63,7 @@ SYSTEM = (
     "ツールを呼ばずに「登録しました」と書いてはいけません。"
     "合計や履歴の質問には query_money か search_history を使ってください。"
     "お金を記録する話か、質問か、覚えておく話かを見分けてください。"
+    "カテゴリが2つ以上あり得る場合だけ、記録する前に ask_user で1回だけ確認してください。"
     "カテゴリは次のコードだけを使います: expense=food,transport,daily,social,utility,other / income=salary,support,other_income。"
     "家賃の支払い予定ではタイトルに「家賃」または「賃料」を残し、カテゴリは other を使ってください。"
     "雑談やお金と関係ない質問には、お金の記録を手伝うことだけできると短く答えてください。"
@@ -792,6 +795,18 @@ def prepare_turn(user_id, text, turn_day, result):
     if name == "search_history":
         data = toolbox.execute("search_history", normalized, user_id)
         return {"kind": "reply", "body": format_history(data), "payload": {"type": "text"}}
+    if name == "ask_user":
+        return {
+            "kind": "reply",
+            "body": normalized["question"],
+            "payload": {
+                "type": "question",
+                "question": normalized["question"],
+                "yes": normalized["yes"],
+                "no": normalized["no"],
+                "answer": None,
+            },
+        }
     return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
 
 

@@ -6,13 +6,13 @@
   <div class="msg bot entry">
     <div class="amt">{% if p.txn.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.txn.amount) }}</div>
     <div class="meta"><span class="cat"><i></i>{{ p.txn.category }}</span><span class="sub">{{ p.txn.source or "未入力" }}</span><span class="sub">{{ p.txn.date_label }}</span></div>
+    <form method="post" action="/undo/{{ p.txn.txn_id }}" class="foot">
+      <span>記録しました</span>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">元に戻す</button>
+    </form>
     {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
   </div>
-  <form method="post" action="/undo/{{ p.txn.txn_id }}" class="under">
-    <span>記録しました</span>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <button type="submit">元に戻す</button>
-  </form>
 </div>
 {% elif p and p.type == "undone" and p.txn %}
 <div class="msg bot entry undone" data-message-id="{{ m.message_id }}">
@@ -40,6 +40,8 @@
   {% endif %}
   {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
+{% elif p and p.type == "question" %}
+{% include "_ask.html" %}
 {% else %}
 <div class="msg bot" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
 {% endif %}

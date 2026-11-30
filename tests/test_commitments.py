@@ -247,6 +247,7 @@ class CommitmentTests(unittest.TestCase):
                 "create_installment",
                 "list_commitments",
                 "mark_paid",
+                "ask_user",
                 "save_fact",
                 "search_history",
                 "correct_expense",

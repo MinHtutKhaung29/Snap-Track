@@ -42,6 +42,14 @@ def upload(page, path):
     page.wait_for_timeout(400)
 
 
+def logout(page):
+    toggle = page.locator("[data-drawer-toggle]")
+    if toggle.count() and page.locator("#side[inert]").count():
+        toggle.first.click()
+        page.wait_for_timeout(300)
+    page.locator('form[action="/logout"] button').first.click()
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     with sync_playwright() as pw:
@@ -101,14 +109,14 @@ def main():
         shot(page, "03-receipts.png")
 
         page.goto(BASE + "/chat", wait_until="networkidle")
-        page.locator('form[action="/logout"] button').first.click()
+        logout(page)
         page.wait_for_url("**/login", timeout=60000)
         stale = page.get_attribute('input[name="csrf_token"]', "value")
         page.fill('input[name="email"]', EMAIL)
         page.fill('input[name="password"]', PW)
         page.click('.form button[type="submit"]')
         page.wait_for_url("**/chat", timeout=60000)
-        page.locator('form[action="/logout"] button').first.click()
+        logout(page)
         page.wait_for_url("**/login", timeout=60000)
         page.fill('input[name="email"]', EMAIL)
         page.fill('input[name="password"]', PW)
