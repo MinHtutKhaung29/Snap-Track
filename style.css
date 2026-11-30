@@ -2397,7 +2397,7 @@ body.neu-website-body {
     font-family: 'DM Serif Display', serif;
     font-size: 28px;
     color: #1c2a25;
-    margin: 0 0 6px;
+    margin: 0 0 28px;
     text-align: center;
 }
 
@@ -2413,6 +2413,32 @@ body.neu-website-body {
     display: flex;
     flex-direction: column;
     gap: 20px;
+}
+
+.neu-input-row {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+}
+
+.neu-input-row .field-error {
+    width: 100%;
+    padding-left: 90px;
+}
+
+.neu-input-label-left {
+    min-width: 84px;
+    font-size: 14px;
+    font-weight: 700;
+    color: #1c2a25;
+    flex-shrink: 0;
+}
+
+.neu-input-row .neu-input,
+.neu-input-row .neu-input-toggle-wrap {
+    flex: 1;
 }
 
 .neu-login-back {
@@ -2434,6 +2460,7 @@ body.neu-website-body {
 .neu-login-back-link:hover {
     color: #3a5a4e;
 }
+
 
 .neu-input-wrapper.has-error .neu-input {
     box-shadow: inset 3px 3px 7px rgba(217, 56, 58, 0.25), inset -3px -3px 7px rgba(255, 255, 255, 0.9);

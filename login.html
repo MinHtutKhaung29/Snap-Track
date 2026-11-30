@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Sign In | Snap &amp; Track</title>
+    <title>Login | Snap &amp; Track</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -15,33 +15,30 @@
             <div class="neu-login-avatar">
                 <img src="logo.png" alt="Snap &amp; Track Logo" class="neu-login-avatar-img">
             </div>
-            <h1 class="neu-login-title">Welcome back</h1>
-            <p class="neu-login-subtitle">Sign in to your Snap &amp; Track account</p>
+            <h1 class="neu-login-title">Login</h1>
 
             <form id="loginForm" class="neu-login-form" novalidate>
-                <div class="neu-input-wrapper" id="emailWrapper">
-                    <label for="email" class="neu-input-label">Email</label>
+                <div class="neu-input-wrapper neu-input-row" id="emailWrapper">
+                    <label for="email" class="neu-input-label-left">Email</label>
                     <input
                         type="email"
                         id="email"
                         name="email"
                         class="neu-input"
-                        placeholder="you@example.com"
                         autocomplete="email"
                         required
                     >
                     <span class="field-error" id="emailError"></span>
                 </div>
 
-                <div class="neu-input-wrapper" id="passwordWrapper">
-                    <label for="password" class="neu-input-label">Password</label>
+                <div class="neu-input-wrapper neu-input-row" id="passwordWrapper">
+                    <label for="password" class="neu-input-label-left">Password</label>
                     <div class="neu-input-toggle-wrap">
                         <input
                             type="password"
                             id="password"
                             name="password"
                             class="neu-input"
-                            placeholder="••••••••"
                             autocomplete="current-password"
                             required
                         >
@@ -70,7 +67,7 @@
                 </div>
 
                 <button type="submit" class="neu-submit-btn" id="submitBtn">
-                    <span class="btn-text">Sign In</span>
+                    <span class="btn-text">Login</span>
                     <span class="btn-spinner hidden"></span>
                 </button>
             </form>
