@@ -79,6 +79,27 @@ class ChatChromeTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
 
+    def test_question_card_has_no_clickable_choices(self):
+        msg = {
+            "message_id": 9,
+            "role": "assistant",
+            "body": "",
+            "created_at": datetime.datetime(2026, 11, 29, 12, 4),
+            "payload": {
+                "type": "question",
+                "question": "これは毎月の支払いですか？",
+                "yes": "はい",
+                "no": "いいえ",
+                "answer": None,
+            },
+        }
+        html = self._thread_html(self._get_chat([msg]))
+        self.assertIn("これは毎月の支払いですか？", html)
+        self.assertIn("チャットで答えてください。", html)
+        self.assertNotIn("<button", html)
+        self.assertNotIn("data-choice", html)
+        self.assertNotIn("data-swipe", html)
+
     def _get_chat(self, messages, draft=None):
         with (
             patch("app.chat.routes.auth.current_user", return_value=USER),
