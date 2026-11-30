@@ -2337,45 +2337,92 @@ body.neu-website-body {
     font-weight: 800;
 }
 
-.neu-login-section {
-    margin-bottom: 48px;
-}
-
-.neu-login-info-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin-bottom: 32px;
-    width: 100%;
-    max-width: 480px;
-}
-
-.neu-login-info-item {
+.neu-login-page-main {
+    min-height: calc(100vh - 120px);
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 14px 18px;
-    border-radius: 22px;
-    background: #cbd7d3;
-    box-shadow: 6px 6px 14px rgba(162, 182, 175, 0.75), -6px -6px 14px rgba(255, 255, 255, 0.9);
-    text-align: left;
+    justify-content: center;
+    padding: 120px 20px 60px;
 }
 
-.neu-login-info-text {
+.neu-login-card-wrap {
+    width: 100%;
+    max-width: 420px;
+}
+
+.neu-login-card {
+    background: #cbd7d3;
+    border-radius: 36px;
+    box-shadow: 12px 12px 28px rgba(162, 182, 175, 0.75), -12px -12px 28px rgba(255, 255, 255, 0.95);
+    padding: 56px 40px 40px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    position: relative;
 }
 
-.neu-login-info-text strong {
-    font-size: 14.5px;
-    font-weight: 800;
+.neu-login-avatar {
+    position: absolute;
+    top: -40px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: #cbd7d3;
+    box-shadow: 8px 8px 18px rgba(162, 182, 175, 0.8), -8px -8px 18px rgba(255, 255, 255, 0.95);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.neu-login-avatar-img {
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+}
+
+.neu-login-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 28px;
     color: #1c2a25;
+    margin: 0 0 6px;
+    text-align: center;
 }
 
-.neu-login-info-text span {
-    font-size: 12px;
+.neu-login-subtitle {
+    font-size: 14px;
     color: #536660;
+    margin: 0 0 32px;
+    text-align: center;
+}
+
+.neu-login-form {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.neu-login-back {
+    margin-top: 20px;
+    text-align: center;
+}
+
+.neu-login-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #6b8079;
+    text-decoration: none;
+    font-weight: 500;
+    transition: color 0.2s;
+}
+
+.neu-login-back-link:hover {
+    color: #3a5a4e;
 }
 
 .neu-input-wrapper.has-error .neu-input {
@@ -2413,10 +2460,6 @@ body.neu-website-body {
     }
     .neu-hero-trust-list {
         justify-content: center;
-    }
-    .neu-login-info-cards {
-        margin-left: auto;
-        margin-right: auto;
     }
     .neu-features-grid,
     .neu-steps-grid {
@@ -2517,5 +2560,15 @@ body.neu-website-body {
     }
     .neu-cta-banner-card h2 {
         font-size: 22px;
+    }
+}
+
+@media (max-width: 480px) {
+    .neu-login-card {
+        padding: 56px 24px 32px;
+        border-radius: 28px;
+    }
+    .neu-login-title {
+        font-size: 24px;
     }
 }
