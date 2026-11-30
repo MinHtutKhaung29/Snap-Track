@@ -1540,7 +1540,7 @@ body.neu-body {
 }
 
 .neu-input::placeholder {
-    color: #7d928b;
+    color: rgba(100, 130, 120, 0.4);
 }
 
 .neu-toggle-btn {
