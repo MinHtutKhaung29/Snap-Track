@@ -240,3 +240,78 @@ document.addEventListener('DOMContentLoaded', () => {
     updateNeuTime();
     setInterval(updateNeuTime, 1000);
 });
+
+(function () {
+    const signupForm = document.getElementById('signupForm');
+    if (!signupForm) return;
+
+    const nameInput = document.getElementById('fullName');
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('password');
+    const confirmInput = document.getElementById('confirmPassword');
+    const nameError = document.getElementById('nameError');
+    const emailError = document.getElementById('emailError');
+    const passwordError = document.getElementById('passwordError');
+    const confirmError = document.getElementById('confirmError');
+    const submitBtn = document.getElementById('submitBtn');
+
+    function setErr(input, errorEl, msg) {
+        errorEl.textContent = msg;
+        const wrap = input.closest('.neu-input-wrapper');
+        if (wrap) wrap.classList.add('has-error');
+    }
+
+    function clearErr(input, errorEl) {
+        errorEl.textContent = '';
+        const wrap = input.closest('.neu-input-wrapper');
+        if (wrap) wrap.classList.remove('has-error');
+    }
+
+    document.querySelectorAll('#togglePassword, #toggleConfirm').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const inp = btn.previousElementSibling;
+            const isPassword = inp.type === 'password';
+            inp.type = isPassword ? 'text' : 'password';
+            btn.querySelector('.eye-icon').classList.toggle('hidden', isPassword);
+            btn.querySelector('.eye-off-icon').classList.toggle('hidden', !isPassword);
+        });
+    });
+
+    [nameInput, emailInput, passwordInput, confirmInput].forEach((inp, i) => {
+        const errs = [nameError, emailError, passwordError, confirmError];
+        inp.addEventListener('input', () => clearErr(inp, errs[i]));
+    });
+
+    signupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        let valid = true;
+
+        if (!nameInput.value.trim()) {
+            setErr(nameInput, nameError, 'Full name is required'); valid = false;
+        }
+        if (!emailInput.value.trim()) {
+            setErr(emailInput, emailError, 'Email is required'); valid = false;
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput.value.trim())) {
+            setErr(emailInput, emailError, 'Enter a valid email address'); valid = false;
+        }
+        if (!passwordInput.value) {
+            setErr(passwordInput, passwordError, 'Password is required'); valid = false;
+        } else if (passwordInput.value.length < 6) {
+            setErr(passwordInput, passwordError, 'Password must be at least 6 characters'); valid = false;
+        }
+        if (!confirmInput.value) {
+            setErr(confirmInput, confirmError, 'Please confirm your password'); valid = false;
+        } else if (confirmInput.value !== passwordInput.value) {
+            setErr(confirmInput, confirmError, 'Passwords do not match'); valid = false;
+        }
+
+        if (!valid) return;
+
+        submitBtn.disabled = true;
+        submitBtn.querySelector('.btn-text').classList.add('hidden');
+        submitBtn.querySelector('.btn-spinner').classList.remove('hidden');
+
+        await new Promise(r => setTimeout(r, 1200));
+        window.location.href = 'category.html';
+    });
+})();
