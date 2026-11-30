@@ -153,3 +153,13 @@
   - The first live capture after CMT-03 showed the model answering 「登録しました。開始日はいつからにしますか？」 without calling a tool. The prompt now says to default the start to today and never claim a save without a tool call; `smoke_chat` gained a live check for it (13 → 14).
   - One `test_commitments` run failed once with a single error, then passed five consecutive runs. It was not reproducible, so it is recorded as a residual watchdog item rather than claimed fixed.
 - **Files:** `app/chat/service.py`, `app/chat/tools.py`, `app/chat/routes.py`, `app/commitments/store.py`, `app/chat/templates/chat.html`, `app/chat/templates/_msg.html`, `app/commitments/templates/_commitment_msg.html`, `tests/test_confirm.py`, `tests/test_gate.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/ui_instant.py`, `tests/ui_capture.py`, `tests/ui_report.py`, `tools/make_report.py`, `tools/make_chat_assets.py`, `.verify/journeys/chat.py`, `.verify/features/chat.md`, `docs/base-plan.md`, `docs/plans/2026-11-29-*`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-30 — Second laptop synced to the M5 branch
+- **What:** fetched GitHub, created the two missing local branches, and switched this machine to `feat/m5-chat-only` (dff920f).
+- **Why:** the owner wants to keep working on this laptop, and this branch already carries PR #5's fixes plus P4 and all of M5.
+- **Decisions:**
+  - Nothing new was installed: `.venv` here already matched `requirements.txt`, including the three packages PR #5 added (`pillow`, `qrcode`, `playwright`).
+  - Both new branches were created with `--track` before switching, so a later `git pull` is one word on this machine.
+  - No branch was deleted, rewritten or force-updated, and the working tree was clean before and after the switch.
+  - Check run on this machine: `test_gate` 72/72, exit 0.
+- **Files:** `MEMORY.md`, `DECISIONS.md`
