@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>カテゴリー一覧 | Snap & Track</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="fullscreen-body">
+    <header class="app-navbar">
+        <div class="brand">
+            <div class="brand-logo" id="brandLogo" title="Snap & Track">
+                <img src="logo.png" alt="Snap & Track Logo" class="logo-img">
+            </div>
+            <span class="brand-name">Snap & Track</span>
+        </div>
+        <div class="nav-actions">
+            <span class="user-badge">
+                <span class="user-badge-dot"></span>
+                <span>ログイン中</span>
+            </span>
+            <a href="login.html" class="nav-logout-btn">ログアウト</a>
+        </div>
+    </header>
+
+    <main class="dashboard-main">
+        <section class="dashboard-hero">
+            <div class="dashboard-hero-header">
+                <h1>カテゴリーメニュー</h1>
+                <p>使いたい機能を選択して、スマートに支出を管理しましょう。</p>
+            </div>
+
+            <div class="quick-stats-grid">
+                <div class="stat-card">
+                    <span class="stat-card-label">今月の支出</span>
+                    <span class="stat-card-value">¥48,200</span>
+                    <span class="stat-card-meta">前月同日比 -12%（節約傾向）</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-card-label">今月の予算進捗</span>
+                    <span class="stat-card-value">残り ¥101,800</span>
+                    <div class="stat-progress-bar">
+                        <div class="stat-progress-fill"></div>
+                    </div>
+                    <span class="stat-card-meta">全体予算 ¥150,000（消化率 32%）</span>
+                </div>
+                <div class="stat-card">
+                    <span class="stat-card-label">当月の登録件数</span>
+                    <span class="stat-card-value">24 件</span>
+                    <span class="stat-card-meta">レシート 18件 / 手動登録 6件</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="category-grid-fullscreen" aria-label="機能カテゴリー一覧">
+            <button type="button" class="category-card-wide category-item" data-category="receipt-scan">
+                <div class="card-top">
+                    <div class="card-badge-icon cat-teal">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                            <circle cx="12" cy="13" r="4"></circle>
+                        </svg>
+                    </div>
+                    <span class="card-tag">人気機能</span>
+                </div>
+                <div class="card-body">
+                    <h3>レシート撮影</h3>
+                    <p>スマホカメラでレシートを撮影するだけ。日付・店舗・品目・合計金額をAIが自動解析して瞬時に記録します。</p>
+                    <div class="card-tags-list">
+                        <span class="card-tag-pill">OCR自動認識</span>
+                        <span class="card-tag-pill">複数枚連続</span>
+                        <span class="card-tag-pill">即時反映</span>
+                    </div>
+                </div>
+                <div class="card-action-bar">
+                    <span>撮影をはじめる</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </div>
+            </button>
+
+            <button type="button" class="category-card-wide category-item" data-category="expense-history">
+                <div class="card-top">
+                    <div class="card-badge-icon cat-blue">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </div>
+                    <span class="card-tag">一覧照会</span>
+                </div>
+                <div class="card-body">
+                    <h3>支出履歴</h3>
+                    <p>日々の支出や購入レシート履歴をカレンダーやタイムラインで確認。月別・カテゴリー別の絞り込みや編集も簡単です。</p>
+                    <div class="card-tags-list">
+                        <span class="card-tag-pill">カレンダー</span>
+                        <span class="card-tag-pill">店舗検索</span>
+                        <span class="card-tag-pill">CSV出力</span>
+                    </div>
+                </div>
+                <div class="card-action-bar">
+                    <span>履歴を確認する</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </div>
+            </button>
+
+            <button type="button" class="category-card-wide category-item" data-category="manual-entry">
+                <div class="card-top">
+                    <div class="card-badge-icon cat-green">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                        </svg>
+                    </div>
+                    <span class="card-tag">手動入力</span>
+                </div>
+                <div class="card-body">
+                    <h3>手動登録</h3>
+                    <p>レシートがない現金決済や交通費も、電卓感覚でパパッと入力。カテゴリーやメモを添えて10秒で完了します。</p>
+                    <div class="card-tags-list">
+                        <span class="card-tag-pill">電卓テンキー</span>
+                        <span class="card-tag-pill">メモ添付</span>
+                        <span class="card-tag-pill">クイック保存</span>
+                    </div>
+                </div>
+                <div class="card-action-bar">
+                    <span>支出を入力する</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </div>
+            </button>
+
+            <button type="button" class="category-card-wide category-item category-card-span-2" data-category="expense-charts">
+                <div class="card-top">
+                    <div class="card-badge-icon cat-amber">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="20" x2="18" y2="10"></line>
+                            <line x1="12" y1="20" x2="12" y2="4"></line>
+                            <line x1="6" y1="20" x2="6" y2="14"></line>
+                        </svg>
+                    </div>
+                    <span class="card-tag">データ分析</span>
+                </div>
+                <div class="card-body">
+                    <h3>支出グラフ</h3>
+                    <p>食費・日用品・固定費などのカテゴリー割合を直感的な円グラフで把握。前月比や年間推移の棒グラフで無駄遣いを可視化します。</p>
+                    <div class="card-tags-list">
+                        <span class="card-tag-pill">カテゴリー円グラフ</span>
+                        <span class="card-tag-pill">月次棒グラフ推移</span>
+                        <span class="card-tag-pill">支出内訳分析</span>
+                    </div>
+                </div>
+                <div class="card-action-bar">
+                    <span>グラフ分析を見る</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </div>
+            </button>
+
+            <button type="button" class="category-card-wide category-item category-card-span-1" data-category="budget-settings">
+                <div class="card-top">
+                    <div class="card-badge-icon cat-purple">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </div>
+                    <span class="card-tag">予算管理</span>
+                </div>
+                <div class="card-body">
+                    <h3>金額設定</h3>
+                    <p>毎月の全体予算やカテゴリー別の目標金額を設定。使いすぎを未然に防ぐ通知機能も設定できます。</p>
+                    <div class="card-tags-list">
+                        <span class="card-tag-pill">全体予算枠</span>
+                        <span class="card-tag-pill">カテゴリー上限</span>
+                        <span class="card-tag-pill">警告アラート</span>
+                    </div>
+                </div>
+                <div class="card-action-bar">
+                    <span>予算を設定する</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </div>
+            </button>
+        </section>
+
+        <footer class="dashboard-footer">
+            <p>© 2026 Snap & Track - スマート支出管理ダッシュボード</p>
+        </footer>
+    </main>
+
+    <div id="categoryModal" class="category-modal hidden" role="dialog" aria-modal="true">
+        <div class="category-modal-backdrop"></div>
+        <div class="category-modal-content">
+            <div class="modal-icon-header" id="modalIcon"></div>
+            <h2 id="modalTitle">機能プレビュー</h2>
+            <p id="modalDesc"></p>
+            <div class="modal-actions">
+                <button type="button" class="btn-solid" id="modalClose">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

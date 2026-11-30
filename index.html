@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snap & Track | 撮るだけで賢くお金を管理するスマート家計簿</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="neu-website-body">
+    <header class="neu-site-header-wrapper">
+        <nav class="neu-site-header" aria-label="メインナビゲーション">
+            <a href="index.html" class="neu-site-brand">
+                <div class="neu-site-logo" id="brandLogo">
+                    <img src="logo.png" alt="Snap & Track Logo" class="neu-site-logo-img">
+                </div>
+                <span class="neu-site-brand-name">Snap & Track</span>
+            </a>
+
+            <div class="neu-nav-links">
+                <a href="#features" class="neu-nav-link">特徴</a>
+                <a href="#how-it-works" class="neu-nav-link">使い方</a>
+                <a href="#categories" class="neu-nav-link">機能一覧</a>
+                <a href="login.html" class="neu-nav-link">ログイン</a>
+            </div>
+
+            <div class="neu-header-actions">
+                <a href="category.html" class="neu-btn-pill-primary">無料で始める</a>
+            </div>
+        </nav>
+    </header>
+
+    <main class="neu-site-main">
+        <section class="neu-hero-section">
+            <div class="neu-hero-content">
+                <div class="neu-pill-badge">
+                    <span class="neu-pill-dot"></span>
+                    <span>AI搭載スマートお金管理サービス</span>
+                </div>
+                <h1 class="neu-main-headline">
+                    撮るだけで、お金が見える。<br>
+                    レシート1枚から始める<br>
+                    <span class="neu-headline-accent">スマート家計簿</span>
+                </h1>
+                <p class="neu-main-subtext">
+                    Snap & Track は、スマートフォンのカメラでレシートを撮影するだけで支出を自動記録・分析するサービスです。
+                    面倒な手入力をなくし、今月の残高や支出傾向をリアルタイムに見える化。
+                    無理なく自然とお金が貯まる習慣を作ります。
+                </p>
+
+                <div class="neu-hero-cta-group">
+                    <a href="category.html" class="neu-btn-pill-lg-primary">
+                        <span>機能一覧を見て始める</span>
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                            <polyline points="12 5 19 12 12 19"></polyline>
+                        </svg>
+                    </a>
+                    <a href="login.html" class="neu-btn-pill-lg-secondary">
+                        <span>サインイン</span>
+                    </a>
+                </div>
+
+                <div class="neu-hero-trust-list">
+                    <span class="neu-trust-item">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>レシート手入力不要</span>
+                    </span>
+                    <span class="neu-trust-item">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>今月の残予算を即把握</span>
+                    </span>
+                    <span class="neu-trust-item">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                        <span>無駄遣いをグラフで発見</span>
+                    </span>
+                </div>
+            </div>
+
+            <div class="neu-hero-visual">
+                <div class="neu-phone-frame">
+                    <div class="neu-header-card">
+                        <div class="neu-avatar-wrapper">
+                            <div class="neu-avatar-circle" title="Snap & Track Mascot">
+                                <img src="logo.png" alt="Snap & Track Mascot" class="neu-avatar-img">
+                            </div>
+                        </div>
+
+                        <div class="neu-header-top-row">
+                            <span class="neu-meta-text" id="neuMonthYear">September, 2026</span>
+                            <span class="neu-meta-text" id="neuTime">18:33 PM</span>
+                        </div>
+                        <div class="neu-header-decorations" aria-hidden="true">
+                            <span class="neu-decor-star neu-decor-tl">✦</span>
+                            <span class="neu-decor-star neu-decor-tr">✦</span>
+                            <span class="neu-decor-star neu-decor-bl">✦</span>
+                            <span class="neu-decor-star neu-decor-br">✦</span>
+                        </div>
+                        <div class="neu-header-day" id="neuDayDate">Thursday, 29</div>
+                        <div class="neu-header-sub">snapandtrack@app.com</div>
+                        <h2 class="neu-hero-title">Welcome Back</h2>
+                        <p class="neu-hero-desc">Hello! Ready to track your money today?</p>
+                    </div>
+
+                    <div class="neu-widget-grid">
+                        <div class="neu-widget-col-left">
+                            <div class="neu-widget-album neu-card">
+                                <div class="neu-album-inner">
+                                    <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="neu-album-svg">
+                                        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                        <circle cx="12" cy="13" r="4"></circle>
+                                    </svg>
+                                    <span class="neu-album-pill">AI レシート解析</span>
+                                </div>
+                            </div>
+
+                            <div class="neu-card neu-side-card neu-widget-left-text">
+                                <span class="neu-side-label">スマート支出管理</span>
+                                <h3 class="neu-side-title">Welcome</h3>
+                                <span class="neu-side-sub">撮るだけで自動仕分け</span>
+                            </div>
+
+                            <a href="category.html" class="neu-headlines-pill">
+                                <span>機能一覧</span>
+                            </a>
+                        </div>
+
+                        <div class="neu-widget-col-right">
+                            <div class="neu-card neu-side-card">
+                                <span class="neu-side-label">Snap & Track</span>
+                                <h3 class="neu-side-title">Instant OCR</h3>
+                                <span class="neu-side-sub">(自動取り込み)</span>
+                            </div>
+
+                            <div class="neu-card neu-controls-card">
+                                <a href="category.html" class="neu-ctrl-btn" aria-label="履歴">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                                        <line x1="5" y1="19" x2="5" y2="5"></line>
+                                    </svg>
+                                </a>
+                                <a href="category.html" class="neu-ctrl-btn neu-ctrl-play" aria-label="撮影">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+                                        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                                        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                                    </svg>
+                                </a>
+                                <a href="category.html" class="neu-ctrl-btn" aria-label="グラフ">
+                                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                                        <line x1="19" y1="5" x2="19" y2="19"></line>
+                                    </svg>
+                                </a>
+                            </div>
+
+                            <div class="neu-widget-weather neu-card-dark">
+                                <div class="neu-weather-top">
+                                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M12 2v2"></path>
+                                        <path d="M12 20v2"></path>
+                                        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+                                    </svg>
+                                </div>
+                                <div class="neu-weather-temp">¥48,200</div>
+                                <div class="neu-weather-desc">今月の支出合計</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="neu-bottom-nav">
+                        <a href="category.html" class="neu-nav-circle" aria-label="メッセージ">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                        </a>
+                        <a href="category.html" class="neu-nav-circle" aria-label="撮影">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                <circle cx="12" cy="13" r="4"></circle>
+                            </svg>
+                        </a>
+                        <a href="category.html" class="neu-nav-circle" aria-label="設定">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="3"></circle>
+                                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                            </svg>
+                        </a>
+                        <a href="index.html" class="neu-nav-circle active" aria-label="ホーム">
+                            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                                <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                            </svg>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="features" class="neu-section">
+            <div class="neu-section-header">
+                <span class="neu-section-tag">WHY SNAP & TRACK</span>
+                <h2 class="neu-section-title">どうやって賢くお金を管理できるの？</h2>
+                <p class="neu-section-desc">家計簿が続かない3大原因「記録が面倒」「予算オーバーに気付けない」「原因がわからない」をすべて解決します。</p>
+            </div>
+
+            <div class="neu-features-grid">
+                <div class="neu-feature-card">
+                    <div class="neu-feature-icon-box cat-teal">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                            <circle cx="12" cy="13" r="4"></circle>
+                        </svg>
+                    </div>
+                    <h3>レシート撮影で自動読み取り</h3>
+                    <p>お買い物のレシートをカメラでパシャッと撮るだけ。AIが日付・店名・購入品目・合計金額を読み取って自動入力します。</p>
+                    <ul class="neu-feature-points">
+                        <li>手入力の手間がゼロに</li>
+                        <li>複数枚のレシートもサクサク連続登録</li>
+                        <li>財布の中にレシートを溜め込まない</li>
+                    </ul>
+                </div>
+
+                <div class="neu-feature-card">
+                    <div class="neu-feature-icon-box cat-purple">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </div>
+                    <h3>月次予算と残り枠のリアルタイム把握</h3>
+                    <p>あらかじめ今月の支出予算を設定しておけば、「今月あといくら使えるか」がプログレスバーで一目瞭然です。</p>
+                    <ul class="neu-feature-points">
+                        <li>使いすぎを未然に防止できる</li>
+                        <li>食費や娯楽費ごとのカテゴリー枠設定</li>
+                        <li>月半ばのペース配分が掴みやすい</li>
+                    </ul>
+                </div>
+
+                <div class="neu-feature-card">
+                    <div class="neu-feature-icon-box cat-amber">
+                        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="20" x2="18" y2="10"></line>
+                            <line x1="12" y1="20" x2="12" y2="4"></line>
+                            <line x1="6" y1="20" x2="6" y2="14"></line>
+                        </svg>
+                    </div>
+                    <h3>支出グラフで無駄遣いを発見</h3>
+                    <p>支出の偏りやカテゴリー別割合を円グラフで可視化。前月との比較や使いすぎた月が一目でわかります。</p>
+                    <ul class="neu-feature-points">
+                        <li>直感的な円グラフで内訳がクリア</li>
+                        <li>前月比・月次推移の棒グラフ比較</li>
+                        <li>見直すべき支出がひと目で判明</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <section id="how-it-works" class="neu-section">
+            <div class="neu-section-header">
+                <span class="neu-section-tag">HOW IT WORKS</span>
+                <h2 class="neu-section-title">3ステップで始めるかんたんお金管理</h2>
+                <p class="neu-section-desc">難しい設定は一切不要。今日のお買い物レシートからすぐに始められます。</p>
+            </div>
+
+            <div class="neu-steps-grid">
+                <div class="neu-step-card">
+                    <div class="neu-step-top">
+                        <span class="neu-step-number">01</span>
+                        <div class="neu-step-icon cat-teal">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                <circle cx="12" cy="13" r="4"></circle>
+                            </svg>
+                        </div>
+                    </div>
+                    <h4>レシートをパシャリ</h4>
+                    <p>買い物後、レシートをスマホのカメラで撮影するだけ。レシートがない現金決済は手動クイック登録も可能です。</p>
+                </div>
+
+                <div class="neu-step-card">
+                    <div class="neu-step-top">
+                        <span class="neu-step-number">02</span>
+                        <div class="neu-step-icon cat-blue">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"></path>
+                            </svg>
+                        </div>
+                    </div>
+                    <h4>AIが自動仕分け & 記録</h4>
+                    <p>日付、品目、店名、合計金額をAIが自動解析。食費や日用品などのカテゴリーへ瞬時に自動分類されます。</p>
+                </div>
+
+                <div class="neu-step-card">
+                    <div class="neu-step-top">
+                        <span class="neu-step-number">03</span>
+                        <div class="neu-step-icon cat-green">
+                            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                                <polyline points="17 6 23 6 23 12"></polyline>
+                            </svg>
+                        </div>
+                    </div>
+                    <h4>予算とグラフで振り返り</h4>
+                    <p>今月の残高をチェックし、グラフで支出の内訳を確認。使いすぎを防ぎながら、お金が自然と貯まります。</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="categories" class="neu-section">
+            <div class="neu-section-header">
+                <span class="neu-section-tag">ALL FEATURES</span>
+                <h2 class="neu-section-title">お金を賢くコントロールする5つの機能</h2>
+                <p class="neu-section-desc">Snap & Track が提供する充実のカテゴリー機能群です。</p>
+            </div>
+
+            <div class="neu-categories-preview-grid">
+                <a href="category.html" class="neu-cat-preview-item">
+                    <span class="neu-cat-box cat-teal">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                            <circle cx="12" cy="13" r="4"></circle>
+                        </svg>
+                    </span>
+                    <div class="neu-cat-info">
+                        <strong>レシート撮影</strong>
+                        <span>カメラOCRで瞬時に記録</span>
+                    </div>
+                </a>
+
+                <a href="category.html" class="neu-cat-preview-item">
+                    <span class="neu-cat-box cat-blue">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </span>
+                    <div class="neu-cat-info">
+                        <strong>支出履歴</strong>
+                        <span>過去の支出を日付や店名で照会</span>
+                    </div>
+                </a>
+
+                <a href="category.html" class="neu-cat-preview-item">
+                    <span class="neu-cat-box cat-green">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 20h9"></path>
+                            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                        </svg>
+                    </span>
+                    <div class="neu-cat-info">
+                        <strong>手動登録</strong>
+                        <span>電卓感覚で素早く入力</span>
+                    </div>
+                </a>
+
+                <a href="category.html" class="neu-cat-preview-item">
+                    <span class="neu-cat-box cat-amber">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="20" x2="18" y2="10"></line>
+                            <line x1="12" y1="20" x2="12" y2="4"></line>
+                            <line x1="6" y1="20" x2="6" y2="14"></line>
+                        </svg>
+                    </span>
+                    <div class="neu-cat-info">
+                        <strong>支出グラフ</strong>
+                        <span>円グラフ・月次推移で分析</span>
+                    </div>
+                </a>
+
+                <a href="category.html" class="neu-cat-preview-item">
+                    <span class="neu-cat-box cat-purple">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="3"></circle>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
+                    </span>
+                    <div class="neu-cat-info">
+                        <strong>金額設定</strong>
+                        <span>月次予算枠と使いすぎ警告</span>
+                    </div>
+                </a>
+            </div>
+
+            <div class="neu-categories-action">
+                <a href="category.html" class="neu-btn-pill-lg-primary">
+                    <span>カテゴリーダッシュボードを開く</span>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                        <polyline points="12 5 19 12 12 19"></polyline>
+                    </svg>
+                </a>
+            </div>
+        </section>
+
+        <section class="neu-cta-banner-section">
+            <div class="neu-cta-banner-card">
+                <div class="neu-cta-avatar">
+                    <img src="logo.png" alt="Snap & Track Mascot" class="neu-cta-avatar-img">
+                </div>
+                <h2>さあ、今日から賢いお金管理をはじめましょう</h2>
+                <p>面倒なレシート管理はAIにおまかせ。あなたの毎日の支出をもっとシンプルに、そしてスマートに。</p>
+                <div class="neu-cta-btn-group">
+                    <a href="category.html" class="neu-btn-pill-lg-primary">無料で使ってみる</a>
+                    <a href="login.html" class="neu-btn-pill-lg-secondary">ログイン画面へ</a>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="neu-site-footer">
+        <div class="neu-site-footer-inner">
+            <div class="neu-footer-brand">
+                <div class="neu-site-logo">
+                    <img src="logo.png" alt="Snap & Track Logo" class="neu-site-logo-img">
+                </div>
+                <span class="neu-site-brand-name">Snap & Track</span>
+            </div>
+            <div class="neu-footer-links">
+                <a href="#features">特徴</a>
+                <a href="#how-it-works">使い方</a>
+                <a href="category.html">カテゴリー一覧</a>
+                <a href="login.html">サインイン</a>
+            </div>
+            <p class="neu-footer-copy">© 2026 Snap & Track - 撮るだけでスマートなお金管理</p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
