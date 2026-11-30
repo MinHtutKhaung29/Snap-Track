@@ -6,17 +6,17 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OUT = os.path.join(ROOT, "documents", "_extract", "ui_receipts")
-REAL = os.path.join(ROOT, "documents", "_extract", "p005", "real")
+FIX = os.path.join(ROOT, "documents", "_extract", "fixtures")
 sys.path.insert(0, ROOT)
 
 from app.shared import db
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8010"
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8012"
 EMAIL = "receipt-" + str(int(time.time())) + "@example.com"
 PASSWORD = "receipt-password-1"
 
 STEPS = []
-console = []
+NOT_RUN = []
 
 
 def shot(page, name):
@@ -30,6 +30,11 @@ def step(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ("  " + detail if detail else ""))
 
 
+def not_run(name, why):
+    NOT_RUN.append((name, why))
+    print("NOT RUN " + name + "  " + why)
+
+
 def uid_for(email):
     row = db.fetch_one("SELECT user_id FROM users WHERE email = %s", (email,))
     return row["user_id"] if row else None
@@ -40,12 +45,19 @@ def count(user_id, sql, params=()):
     return int(list(row.values())[0])
 
 
-def upload(page, token, path):
+def upload(page, path):
     if "/chat" not in page.url:
         page.goto(BASE + "/chat", wait_until="networkidle")
     page.set_input_files('input[name="photo"]', path)
-    page.wait_for_url("**/receipts", timeout=150000)
+    page.wait_for_url("**/chat", timeout=240000)
     page.wait_for_load_state("networkidle", timeout=120000)
+    page.wait_for_timeout(500)
+
+
+def say(page, text):
+    page.fill('textarea[name="message"]', text)
+    page.click("#send-btn")
+    page.wait_for_load_state("networkidle", timeout=180000)
     page.wait_for_timeout(500)
 
 
@@ -63,8 +75,6 @@ def main():
         page = ctx.new_page()
         page.set_default_timeout(180000)
         page.set_default_navigation_timeout(180000)
-        page.on("console", lambda m: console.append(m.type + " " + m.text))
-        page.on("pageerror", lambda e: console.append("pageerror " + str(e)))
 
         page.goto(BASE + "/register", wait_until="networkidle")
         page.fill('input[name="name"]', "レシート 太郎")
@@ -73,83 +83,48 @@ def main():
         page.fill('input[name="password_confirm"]', PASSWORD)
         page.click('.form button[type="submit"]')
         page.wait_for_url("**/chat", timeout=60000)
-        token = page.locator('input[name="csrf_token"]').first.get_attribute("value")
         step("registered and on chat", "/chat" in page.url)
 
-        upload(page, token, os.path.join(REAL, "r02.jpg"))
+        upload(page, os.path.join(FIX, "payment_screenshot.png"))
+        shot(page, "01_saved.png")
         body = page.content()
-        shot(page, "01_card.png")
-        step("upload reaches the queue", "/receipts" in page.url)
-        step("real receipt read as 620", "620" in body, "expected 620 from r02.jpg")
-        step("shop read, not blank", "不明" not in body, "handwriting reads differently; any real value is acceptable")
-        step("date shown as 2017", "2017" in body or "日付なし" in body)
+        uid = uid_for(EMAIL)
+        linked = count(uid, "SELECT COUNT(*) FROM transactions WHERE user_id = %s AND deleted_at IS NULL AND receipt_id IS NOT NULL")
+        step("the upload lands on chat, not a queue", "/chat" in page.url and "/receipts?manual" not in page.url)
+        step("the photo saves one linked row", linked == 1, "linked rows=" + str(linked))
+        step("the saved card shows the amount", "3,200" in body or "3200" in body)
+        step("the saved card offers only undo", "元に戻す" in body and 'action="/chat/confirm/' not in body and "この内容で記録しますか" not in body)
+        card_id = page.locator("#thread .bot.entry").first.get_attribute("data-message-id") if page.locator("#thread .bot.entry").count() else None
 
-        if page.locator("text=保存 →").count():
-            page.locator("text=保存 →").first.click()
-            page.wait_for_load_state("networkidle", timeout=120000)
-            page.wait_for_timeout(500)
-            shot(page, "02_saved_empty.png")
-            uid = uid_for(EMAIL)
-            n = count(uid, "SELECT COUNT(*) FROM transactions WHERE user_id = %s AND deleted_at IS NULL AND receipt_id IS NOT NULL")
-            step("save writes a transaction linked to the receipt", n == 1, "linked rows=" + str(n))
-            step("queue empties after save", "未確認のレシートはありません" in page.content())
-        else:
-            step("save writes a transaction linked to the receipt", False, "no save button")
-
-        upload(page, token, os.path.join(REAL, "r06.jpg"))
-        step("second upload queues", "/receipts" in page.url and ("1 / 1" in page.content() or "保存 →" in page.content()))
-
-        if page.locator("text=← 直す").count():
-            page.locator("text=← 直す").first.click()
-            page.wait_for_timeout(400)
-            page.fill('input[name="amount"]', "540")
-            page.fill('input[name="shop"]', "カレー屋")
-            page.fill('input[name="date"]', "")
-            shot(page, "03_fix_form.png")
-            uid = uid_for(EMAIL)
-            before = count(uid, "SELECT COUNT(*) FROM transactions WHERE user_id = %s AND deleted_at IS NULL")
-            page.locator('.form.tight button[type="submit"]').first.click()
-            page.wait_for_load_state("networkidle", timeout=120000)
-            page.wait_for_timeout(400)
-            after = count(uid, "SELECT COUNT(*) FROM transactions WHERE user_id = %s AND deleted_at IS NULL")
-            shot(page, "03b_missing_date.png")
-            step(
-                "missing date is refused with a visible message",
-                after == before and "日付を入れてください" in page.content(),
-                "rows " + str(before) + "->" + str(after),
-            )
-            kept_amount = page.locator('input[name="amount"]').first.input_value()
-            kept_shop = page.locator('input[name="shop"]').first.input_value()
-            step(
-                "typed corrections survive the error",
-                kept_amount == "540" and kept_shop == "カレー屋",
-                "amount field=" + kept_amount + " shop field=" + kept_shop,
-            )
-            page.fill('input[name="date"]', "2026-11-24")
-            page.locator('.form.tight button[type="submit"]').first.click()
-            page.wait_for_load_state("networkidle", timeout=120000)
-            row = db.fetch_one(
-                "SELECT amount, source FROM transactions WHERE user_id = %s AND deleted_at IS NULL ORDER BY txn_id DESC LIMIT 1",
+        say(page, "金額が違う 3000円")
+        corrected = None
+        for _ in range(40):
+            corrected = db.fetch_one(
+                "SELECT txn_id, amount FROM transactions WHERE user_id = %s AND deleted_at IS NULL ORDER BY txn_id DESC LIMIT 1",
                 (uid,),
             )
-            step("correction saves the corrected amount", row and int(row["amount"]) == 540, "amount=" + str(row["amount"] if row else None))
-            step("correction saves the typed shop", row and row["source"] == "カレー屋", "source=" + str(row["source"] if row else None))
-        else:
-            step("correction saves the corrected amount", False, "no fix button")
+            if corrected and int(corrected["amount"]) == 3000:
+                break
+            time.sleep(1.5)
+        after = corrected
+        step("a chat correction changes the same row", after and int(after["amount"]) == 3000 and linked == 1, "amount=" + str(after["amount"] if after else None))
+        step("the corrected card is still the same card", page.locator("#thread .bot.entry").count() == 1 and (card_id is None or page.locator("#thread .bot.entry").first.get_attribute("data-message-id") == card_id))
+        shot(page, "02_corrected.png")
 
-        upload(page, token, os.path.join(REAL, "r03.jpg"))
-        shot(page, "04_before_discard.png")
-        if page.locator("button.danger").count():
-            page.locator("button.danger").first.click()
-            page.wait_for_load_state("networkidle", timeout=60000)
-            page.wait_for_timeout(400)
-            shot(page, "05_after_discard.png")
-            uid = uid_for(EMAIL)
-            d = count(uid, "SELECT COUNT(*) FROM receipts WHERE user_id = %s AND discarded_at IS NOT NULL")
-            step("discard leaves the queue permanently", d == 1, "discarded=" + str(d))
-            step("discarded card is gone", "未確認のレシートはありません" in page.content())
-        else:
-            step("discard leaves the queue permanently", False, "no discard button")
+        page.locator("text=元に戻す").first.click()
+        page.wait_for_load_state("networkidle", timeout=60000)
+        page.wait_for_timeout(500)
+        shot(page, "03_undone.png")
+        live = count(uid, "SELECT COUNT(*) FROM transactions WHERE user_id = %s AND deleted_at IS NULL")
+        undone_body = page.content()
+        page.goto(BASE + "/receipts", wait_until="networkidle")
+        receipts_body = page.content()
+        step("undo soft-deletes the row", live == 0, "live rows=" + str(live))
+        step("undo does not re-queue a receipt", "保存" not in receipts_body and "未確認のレシートはありません" not in receipts_body, "no queue on the receipts page")
+        step("the undone card says undone", "取り消し済み" in undone_body)
+
+        not_run("a real receipt reads 620 with a 2017 date", "the private real photos are not in the repo")
+        not_run("a long payee wraps without overflow", "no long-payee fixture in the repo")
 
         ctx.close()
         browser.close()
@@ -157,11 +132,11 @@ def main():
     with open(os.path.join(OUT, "steps.txt"), "w", encoding="utf-8") as f:
         for name, ok in STEPS:
             f.write(("PASS " if ok else "FAIL ") + name + "\n")
-        f.write("\nconsole:\n" + ("\n".join(console) if console else "(none)"))
+        for name, why in NOT_RUN:
+            f.write("NOT RUN " + name + " — " + why + "\n")
     passed = sum(1 for _, ok in STEPS if ok)
     print()
-    print("SCORE " + str(passed) + "/" + str(len(STEPS)))
-    print("console events: " + str(len(console)))
+    print("SCORE " + str(passed) + "/" + str(len(STEPS)) + "  not-run=" + str(len(NOT_RUN)))
     return 0 if passed == len(STEPS) else 1
 
 

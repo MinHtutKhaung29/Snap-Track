@@ -26,12 +26,14 @@ TABLES["receipts"] = (
     "CREATE TABLE IF NOT EXISTS receipts (\n"
     "  receipt_id   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,\n"
     "  user_id      INT UNSIGNED NOT NULL,\n"
+    "  upload_key   CHAR(32)     NULL,\n"
     "  image_path   VARCHAR(255) NOT NULL,\n"
     "  uploaded_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,\n"
     "  read_status  ENUM('pending','processing','done','failed') NOT NULL DEFAULT 'pending',\n"
     "  discarded_at DATETIME     NULL,\n"
     "  extracted    JSON         NULL,\n"
     "  CONSTRAINT fk_rcpt_user FOREIGN KEY (user_id) REFERENCES users(user_id),\n"
+    "  UNIQUE KEY uq_rcpt_user_key (user_id, upload_key),\n"
     "  KEY idx_rcpt_queue (user_id, read_status, discarded_at, uploaded_at)\n"
     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
 )
@@ -156,6 +158,18 @@ SEED_CATEGORIES = [
 def apply_schema(cursor):
     for name in ORDER:
         cursor.execute(TABLES[name])
+    cursor.execute(
+        "SELECT 1 FROM information_schema.columns "
+        "WHERE table_schema = DATABASE() AND table_name = 'receipts' AND column_name = 'upload_key'"
+    )
+    if not cursor.fetchall():
+        cursor.execute("ALTER TABLE receipts ADD COLUMN upload_key CHAR(32) NULL AFTER user_id")
+    cursor.execute(
+        "SELECT 1 FROM information_schema.statistics "
+        "WHERE table_schema = DATABASE() AND table_name = 'receipts' AND index_name = 'uq_rcpt_user_key'"
+    )
+    if not cursor.fetchall():
+        cursor.execute("ALTER TABLE receipts ADD UNIQUE KEY uq_rcpt_user_key (user_id, upload_key)")
     cursor.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()")
     present = {row[0] for row in cursor.fetchall()}
     missing = [name for name in ORDER if name not in present]

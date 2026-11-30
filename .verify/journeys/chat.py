@@ -45,7 +45,7 @@ def flow(page):
     body = page.content()
     v.record(
         "the saved card offers undo and no confirm action",
-        "取り消す" in body and "この内容で記録しますか" not in body and "/chat/confirm/" not in body,
+        "元に戻す" in body and "この内容で記録しますか" not in body and "/chat/confirm/" not in body,
     )
     today = date.today()
     week_start = today - timedelta(days=today.weekday() + 7)
@@ -58,7 +58,7 @@ def flow(page):
     )
     v.shot(page, "02-chat-inferred-saved.png")
 
-    page.locator("text=取り消す").first.click()
+    page.locator("text=元に戻す").first.click()
     page.wait_for_load_state("networkidle", timeout=60000)
     page.wait_for_timeout(400)
     after_undo = v.db().fetch_all(

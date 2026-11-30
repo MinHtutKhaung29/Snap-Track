@@ -1,0 +1,304 @@
+import io
+import json
+import os
+import sys
+import time
+import unittest
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+import anyio
+from PIL import Image
+from starlette.datastructures import Headers
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+
+from app.chat import routes as chat_routes, service, tools
+from app.main import app as main_app
+from app.receipts import extract, routes as receipt_routes, storage
+from app.shared import db
+
+
+def make_jpeg():
+    buf = io.BytesIO()
+    Image.new("RGB", (240, 240), "white").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def multipart_body(fields, file_field=None, boundary="----SnapTrackBoundary"):
+    parts = []
+    for name, value in fields.items():
+        parts.append(
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+            f"{value}\r\n".encode("utf-8")
+        )
+    if file_field is not None:
+        name, filename, content_type, data = file_field
+        parts.append(
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{name}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n".encode("utf-8")
+            + data
+            + b"\r\n"
+        )
+    parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+class FakeRequest:
+    def __init__(self, uid=None, token="tok", path="/receipts/upload", body=b"", content_type=""):
+        self.session = {}
+        if uid is not None:
+            self.session["uid"] = uid
+        if token is not None:
+            self.session["_csrf"] = token
+        self._body = body
+        raw_headers = {}
+        if content_type:
+            raw_headers["content-type"] = content_type
+            raw_headers["content-length"] = str(len(body))
+        self.headers = Headers(raw_headers)
+        self.url = SimpleNamespace(path=path)
+        self.query_params = {}
+        self.app = SimpleNamespace(state=SimpleNamespace(templates=main_app.state.templates))
+
+    async def stream(self):
+        if self._body:
+            yield self._body
+
+
+@contextmanager
+def mock_extractor(result):
+    original = extract.read_receipt
+
+    def fake(relative_path):
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    extract.read_receipt = fake
+    try:
+        yield
+    finally:
+        extract.read_receipt = original
+
+
+def run_upload(req):
+    return anyio.run(anyio.to_thread.run_sync, receipt_routes.upload, req)
+
+
+def upload_key(n):
+    return "%032x" % n
+
+
+class TestReceipts(unittest.TestCase):
+    def setUp(self):
+        self.users = []
+        self.files = []
+        self.jpeg = make_jpeg()
+        self.today = tools.today_jst().isoformat()
+
+    def tearDown(self):
+        for rel in self.files:
+            try:
+                os.remove(storage.absolute_path(rel))
+            except (OSError, storage.UploadError):
+                pass
+        for uid in self.users:
+            for row in db.fetch_all("SELECT image_path FROM receipts WHERE user_id = %s", (uid,)):
+                try:
+                    os.remove(storage.absolute_path(row["image_path"]))
+                except (OSError, storage.UploadError):
+                    pass
+            db.execute("DELETE FROM transactions WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM receipts WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM chat_message WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM ai_usage WHERE user_id = %s", (uid,))
+            db.execute("DELETE FROM users WHERE user_id = %s", (uid,))
+
+    def make_user(self, tag):
+        email = f"rcpt-{tag}-{int(time.time() * 1000)}-{len(self.users)}@example.invalid"
+        uid = db.execute(
+            "INSERT INTO users (name, email, password_hash) VALUES (%s, %s, %s)",
+            ("rcpt " + tag, email, "x"),
+        )
+        self.users.append(uid)
+        return uid
+
+    def post_photo(self, uid, key, token="tok"):
+        body, ctype = multipart_body(
+            {"csrf_token": token, "upload_key": key},
+            file_field=("photo", "receipt.jpg", "image/jpeg", self.jpeg),
+        )
+        req = FakeRequest(uid=uid, token=token, path="/receipts/upload", body=body, content_type=ctype)
+        return run_upload(req)
+
+    def clear_result(self):
+        return {
+            "is_payment": True,
+            "single_payment": True,
+            "evidence_type": "receipt",
+            "date": self.today,
+            "source": "セブン-イレブン",
+            "amount": 680,
+            "category_code": "food",
+        }
+
+    def test_clear_photo_saves_and_shows_on_reload(self):
+        uid = self.make_user("clear")
+        with mock_extractor(self.clear_result()):
+            res = self.post_photo(uid, upload_key(1))
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers.get("location"), "/chat")
+
+        receipts = db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(receipts[0]["read_status"], "done")
+        self.assertEqual(receipts[0]["upload_key"], upload_key(1))
+
+        txns = db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))
+        self.assertEqual(len(txns), 1)
+        self.assertEqual(txns[0]["source_kind"], "photo")
+        self.assertEqual(txns[0]["receipt_id"], receipts[0]["receipt_id"])
+        self.assertEqual(int(txns[0]["amount"]), 680)
+
+        msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
+        self.assertEqual(len(msgs), 1)
+        self.assertEqual(msgs[0]["role"], "assistant")
+        payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
+        self.assertEqual(payload.get("type"), "saved")
+        self.assertEqual(payload.get("txn", {}).get("txn_id"), txns[0]["txn_id"])
+
+        chat_res = chat_routes.chat_page(FakeRequest(uid=uid, token="tok", path="/chat"))
+        html = chat_res.body.decode("utf-8")
+        self.assertIn("680", html)
+        self.assertIn("セブン-イレブン", html)
+        self.assertIn('name="upload_key"', html)
+
+        rcpt_res = receipt_routes.queue(FakeRequest(uid=uid, token="tok", path="/receipts"))
+        rcpt_html = rcpt_res.body.decode("utf-8")
+        self.assertEqual(rcpt_res.status_code, 200)
+        self.assertIn("写真はチャットのカメラから送れます。記録した写真はここで見られます。", rcpt_html)
+        self.assertIn(f"/receipts/{receipts[0]['receipt_id']}/image", rcpt_html)
+        main_html = rcpt_html.split("<main", 1)[1].split("</main>", 1)[0]
+        self.assertNotIn("<form", main_html)
+        self.assertNotIn("保存する", main_html)
+        self.assertNotIn("捨てる", main_html)
+
+    def test_same_upload_key_twice_is_idempotent(self):
+        uid = self.make_user("dup")
+        key = upload_key(2)
+        with mock_extractor(self.clear_result()):
+            first = self.post_photo(uid, key)
+            second = self.post_photo(uid, key)
+        self.assertEqual(first.status_code, 303)
+        self.assertEqual(first.headers.get("location"), "/chat")
+        self.assertEqual(second.status_code, 303)
+        self.assertEqual(second.headers.get("location"), "/chat")
+
+        receipts = db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))
+        txns = db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))
+        msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(len(txns), 1)
+        self.assertEqual(len(msgs), 1)
+
+    def test_multi_payment_and_unpaid_write_zero_rows_and_one_text(self):
+        cases = [
+            ("multi", dict(self.clear_result(), single_payment=False, amount=None)),
+            ("unpaid", dict(self.clear_result(), is_payment=False)),
+        ]
+        for idx, (tag, result) in enumerate(cases, start=10):
+            uid = self.make_user(tag)
+            saved_paths = []
+            orig_save = storage.save_receipt_image
+
+            def spy_save(data):
+                rel, size, dims = orig_save(data)
+                saved_paths.append(rel)
+                self.files.append(rel)
+                return rel, size, dims
+
+            storage.save_receipt_image = spy_save
+            try:
+                with mock_extractor(result):
+                    res = self.post_photo(uid, upload_key(idx))
+            finally:
+                storage.save_receipt_image = orig_save
+
+            self.assertEqual(res.status_code, 303, msg=tag)
+            self.assertEqual(res.headers.get("location"), "/chat", msg=tag)
+            self.assertEqual(len(db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))), 0, msg=tag)
+            self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))), 0, msg=tag)
+            msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
+            self.assertEqual(len(msgs), 1, msg=tag)
+            payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
+            self.assertEqual(payload.get("type"), "text", msg=tag)
+            self.assertEqual(msgs[0]["body"], receipt_routes.REFUSAL_BODY, msg=tag)
+            self.assertEqual(len(saved_paths), 1, msg=tag)
+            self.assertFalse(os.path.exists(storage.absolute_path(saved_paths[0])), msg=tag)
+
+    def test_unreadable_extract_raises_writes_zero_rows_and_no_500(self):
+        uid = self.make_user("err")
+        saved_paths = []
+        orig_save = storage.save_receipt_image
+
+        def spy_save(data):
+            rel, size, dims = orig_save(data)
+            saved_paths.append(rel)
+            self.files.append(rel)
+            return rel, size, dims
+
+        storage.save_receipt_image = spy_save
+        try:
+            with mock_extractor(RuntimeError("vision down")):
+                res = self.post_photo(uid, upload_key(20))
+        finally:
+            storage.save_receipt_image = orig_save
+
+        self.assertEqual(res.status_code, 303)
+        self.assertEqual(res.headers.get("location"), "/chat")
+        self.assertEqual(len(db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))), 0)
+        self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))), 0)
+        msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
+        self.assertEqual(len(msgs), 1)
+        payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
+        self.assertEqual(payload.get("type"), "text")
+        self.assertEqual(len(saved_paths), 1)
+        self.assertFalse(os.path.exists(storage.absolute_path(saved_paths[0])))
+
+    def test_injected_failure_in_insert_reply_rolls_back_and_removes_file(self):
+        uid = self.make_user("rollback")
+        saved_paths = []
+        orig_save = storage.save_receipt_image
+        orig_reply = service.insert_reply
+
+        def spy_save(data):
+            rel, size, dims = orig_save(data)
+            saved_paths.append(rel)
+            self.files.append(rel)
+            return rel, size, dims
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("injected reply failure")
+
+        storage.save_receipt_image = spy_save
+        service.insert_reply = boom
+        try:
+            with mock_extractor(self.clear_result()):
+                with self.assertRaises(RuntimeError):
+                    self.post_photo(uid, upload_key(30))
+        finally:
+            storage.save_receipt_image = orig_save
+            service.insert_reply = orig_reply
+
+        self.assertEqual(len(db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))), 0)
+        self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))), 0)
+        self.assertEqual(len(db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))), 0)
+        self.assertEqual(len(saved_paths), 1)
+        self.assertFalse(os.path.exists(storage.absolute_path(saved_paths[0])))
+
+
+if __name__ == "__main__":
+    unittest.main()

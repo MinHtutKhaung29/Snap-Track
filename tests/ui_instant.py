@@ -471,7 +471,7 @@ def run_forced(page):
         "rows=" + str(len(live)) + " cards=" + str(page.locator("#thread .bot.entry:not(.undone)").count()),
     )
 
-    page.locator("text=取り消す").first.click()
+    page.locator("text=元に戻す").first.click()
     page.wait_for_load_state("networkidle")
     page.wait_for_timeout(300)
     live, all_rows = db_rows(uid)

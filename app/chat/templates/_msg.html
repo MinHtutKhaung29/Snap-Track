@@ -9,7 +9,7 @@
     <form method="post" action="/undo/{{ p.txn.txn_id }}" class="foot">
       <span>記録しました</span>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit">取り消す</button>
+      <button type="submit">元に戻す</button>
     </form>
     {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
   </div>

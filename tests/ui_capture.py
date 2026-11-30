@@ -84,8 +84,8 @@ def main():
         shot(page, "03_saved.png")
         step("explicit entry saves", "記録しました" in page.content())
 
-        if page.locator("text=取り消す").count():
-            page.locator("text=取り消す").first.click()
+        if page.locator("text=元に戻す").count():
+            page.locator("text=元に戻す").first.click()
             page.wait_for_load_state("networkidle", timeout=60000)
             page.wait_for_timeout(600)
             shot(page, "04_undo.png")

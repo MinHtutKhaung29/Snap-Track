@@ -26,13 +26,7 @@
         <div class="row"><span class="row-k">支払済み</span><span class="row-v">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
         {% if r.kind == "installment" %}<div class="row"><span class="row-k">残り</span><span class="row-v">{{ r.remaining }} 回</span></div>{% endif %}
       </div>
-      <form method="post" action="/commitments/{{ r.id }}/pay" class="pay-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <input type="hidden" name="expected_due_date" value="{{ r.next_due_date }}">
-        <input type="hidden" name="expected_last_txn_id" value="{{ r.last_txn_id }}">
-        <button type="submit" class="{{ "primary" if r.is_due else "ghost" }}"{% if not r.is_due %} disabled{% endif %}>支払った</button>
-      </form>
-      {% if not r.is_due %}<p class="hint">支払期日が来ると押せます。</p>{% endif %}
+      <p class="hint">支払ったら、チャットで支払い名を教えてください。</p>
     </li>
     {% endfor %}
   </ul>

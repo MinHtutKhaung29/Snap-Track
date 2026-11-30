@@ -30,11 +30,9 @@ CHAT_MARKS = [
 ]
 
 RECEIPT_MARKS = [
-    ("amount row", "document.querySelector('.row-hero')"),
-    ("date row", "Array.from(document.querySelectorAll('.row')).find(n => n.querySelector('.row-k') && n.querySelector('.row-k').textContent.includes('日付'))"),
-    ("shop row", "document.querySelector('.row-shop')"),
-    ("category chips", "document.querySelector('.chips')"),
-    ("save button", "document.querySelector('#save-form button')"),
+    ("photo saved card", "Array.from(document.querySelectorAll('.msg.bot.entry')).find(n => n.textContent.includes('3,200'))"),
+    ("undo", "document.querySelector('form[action^=\"/undo/\"] button')"),
+    ("composer", "document.querySelector('#composer')"),
 ]
 
 COMMITMENT_MARKS = [
@@ -119,9 +117,12 @@ with sync_playwright() as pw:
 
         page.goto(BASE + "/chat", wait_until="networkidle")
         page.set_input_files('input[name="photo"]', FIXTURE)
-        page.wait_for_url("**/receipts**", timeout=TURN_MS)
-        page.wait_for_selector(".row-hero", timeout=TURN_MS)
-        page.wait_for_timeout(2500)
+        page.wait_for_url("**/chat", timeout=TURN_MS)
+        page.wait_for_function(
+            "() => Array.from(document.querySelectorAll('.msg.bot.entry')).some(n => n.textContent.includes('3,200'))",
+            timeout=TURN_MS,
+        )
+        page.wait_for_timeout(1500)
         shot(page, "phone-receipts-" + scheme + ".png", RECEIPT_MARKS)
 
         page.goto(BASE + "/commitments", wait_until="networkidle")

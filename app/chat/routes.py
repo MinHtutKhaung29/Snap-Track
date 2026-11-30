@@ -85,7 +85,10 @@ def _render_rows(request, rows, csrf_token, categories=None):
 
 
 def _turn_response(request, user_id, result, csrf_token, status_code=200):
-    rows = _owned_rows(user_id, [result.get("user_message_id"), result.get("reply_message_id")])
+    rows = _owned_rows(
+        user_id,
+        [result.get("refresh_message_id"), result.get("user_message_id"), result.get("reply_message_id")],
+    )
     categories = db.fetch_all(
         "SELECT code, category_name FROM categories WHERE kind = 'expense' ORDER BY sort_order"
     )
@@ -98,6 +101,7 @@ def _turn_response(request, user_id, result, csrf_token, status_code=200):
             "turn_key": result.get("key"),
             "user_message_id": result.get("user_message_id"),
             "reply_message_id": result.get("reply_message_id"),
+            "refresh_message_id": result.get("refresh_message_id"),
             "html": _render_rows(request, rows, csrf_token, categories),
         },
         status_code=status_code,
@@ -124,6 +128,7 @@ def chat_page(request: Request):
             "today": tools.today_jst(),
             "csrf_token": csrf.issue_token(request),
             "turn_key": service.new_turn_key(),
+            "upload_key": service.new_turn_key(),
             "draft": service.recoverable_draft(uid),
         },
     )

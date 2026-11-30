@@ -11,11 +11,8 @@
       <path d="M8.5 5.2 9.6 3.5h4.8l1.1 1.7" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
     </svg>
     <p class="hello">こんにちは、{{ user.name }} さん</p>
-    <p class="intro-lead">支出を送るか、写真をとるだけ。保存する前に、必ず確認します。</p>
-    <p class="ex">
-      <button type="button" class="chip" data-fill="今日 ランチ 850円">今日 ランチ 850円</button>
-      <button type="button" class="chip" data-fill="今月の食費いくら？">今月の食費いくら？</button>
-    </p>
+    <p>支出や質問をそのまま送ってください。</p>
+    <p>例：今日 ランチ 850円 ／ 今月の食費いくら？</p>
   </div>
   {% endif %}
   {% for m in messages %}
@@ -42,6 +39,7 @@
   <div class="composer-inner">
     <form method="post" action="/receipts/upload" enctype="multipart/form-data" class="cam">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="upload_key" value="{{ upload_key }}">
       <label class="cam-btn" title="レシートを撮る" aria-label="レシートを撮る">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>
         <input type="file" name="photo" accept="image/*" capture="environment" onchange="this.form.submit()">
@@ -98,10 +96,8 @@ form.addEventListener('submit',function(e){
     .catch(function(){dots.remove();broken(true);})
     .then(function(){form.dataset.busy='0';btn.disabled=false;bottom();});
 });
-document.querySelectorAll('.chip').forEach(function(c){c.addEventListener('click',function(){ta.value=c.dataset.fill;failed=null;status(false);setRetry(false);fit();ta.focus();});});
 if(form.dataset.retry==='1'&&keyInput.value){failed={text:ta.value,key:keyInput.value,bubble:null};}
 fit();bottom();
 })();
 </script>
-<script src="/static/ask.js" defer></script>
 {% endblock %}
