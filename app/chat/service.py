@@ -411,7 +411,9 @@ def finish_turn(user_id, anchor, outcome):
                 reply = {"type": "text"}
             elif "amount" in patch["fields"] and patch["amount"] == int(target["txn"]["amount"]):
                 body = CORRECTION_SAME_AMOUNT_BODY
-                reply = {"type": "error", "code": "amount_unchanged"}
+                reply = correction_request_payload(target, ["amount"])
+                reply["type"] = "error"
+                reply["code"] = "amount_unchanged"
             elif not toolbox.apply_correction_in_cursor(cur, user_id, target["txn"]["txn_id"], patch):
                 body = CORRECTION_NOT_FOUND_BODY
                 reply = {"type": "text"}
@@ -525,6 +527,24 @@ def correction_question_reply(target, fields):
     return {"kind": "reply", "body": body, "payload": payload}
 
 
+def correction_request_payload(target, fields):
+    return {
+        "type": "text",
+        "correction_request": {
+            "message_id": target["message_id"],
+            "txn_id": target["txn"]["txn_id"],
+            "fields": list(fields),
+        },
+    }
+
+
+def correction_reask_reply(target, body, code):
+    payload = correction_request_payload(target, ["amount"])
+    payload["type"] = "error"
+    payload["code"] = code
+    return {"kind": "reply", "body": body, "payload": payload}
+
+
 def last_correction_request(user_id):
     row = db.fetch_one(
         "SELECT message_id, payload FROM chat_message "
@@ -620,11 +640,7 @@ def prepare_correction_answer(user_id, text, req):
     except toolbox.ToolError:
         return correction_question_reply(target, fields)
     if "amount" in normalized["fields"] and normalized["amount"] == int(target["txn"]["amount"]):
-        return {
-            "kind": "reply",
-            "body": CORRECTION_SAME_AMOUNT_BODY,
-            "payload": {"type": "error", "code": "amount_unchanged"},
-        }
+        return correction_reask_reply(target, CORRECTION_SAME_AMOUNT_BODY, "amount_unchanged")
     return {
         "kind": "correct",
         "patch": normalized,
@@ -709,17 +725,13 @@ def prepare_correction(user_id, text, args):
     if "amount" in fields:
         error = toolbox.record_amount_error(args.get("amount"), text)
         if error:
-            return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+            return correction_reask_reply(target, AMOUNT_WRONG_BODY, error)
     try:
         normalized = toolbox.validate("correct_expense", args)
     except toolbox.ToolError:
         return {"kind": "reply", "body": CORRECTION_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
     if "amount" in normalized["fields"] and normalized["amount"] == int(target["txn"]["amount"]):
-        return {
-            "kind": "reply",
-            "body": CORRECTION_SAME_AMOUNT_BODY,
-            "payload": {"type": "error", "code": "amount_unchanged"},
-        }
+        return correction_reask_reply(target, CORRECTION_SAME_AMOUNT_BODY, "amount_unchanged")
     return {
         "kind": "correct",
         "patch": normalized,

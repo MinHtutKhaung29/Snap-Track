@@ -521,6 +521,26 @@ class CorrectionTest(unittest.TestCase):
         self.assertEqual(txn_row(txn_id)["source"], "ドトール")
         self.assertEqual(message_row(card_id)["payload"]["txn"]["source"], "ドトール")
 
+    def test_echoing_old_amount_reasks_and_binds_the_answer(self):
+        uid = self.new_user("retry-amt")
+        saved = self.save_initial_expense(uid, amount=850)
+        with provider({"calls": [], "text": ""}):
+            service.handle_turn(uid, "金額が違う", self.next_key())
+        with provider(record_call(850)):
+            rejected = service.handle_turn(uid, "850円", self.next_key())
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(message_row(rejected["reply_message_id"])["body"], "現在の金額と同じです。新しい金額を教えてください。")
+        self.assertEqual(
+            message_row(rejected["reply_message_id"])["payload"].get("correction_request"),
+            {"message_id": saved["reply_message_id"], "txn_id": saved["txn_id"], "fields": ["amount"]},
+        )
+        with provider(record_call(920)):
+            fixed = service.handle_turn(uid, "920円", self.next_key())
+        self.assertTrue(fixed["ok"])
+        self.assertEqual(count_txns(uid), 1)
+        self.assertEqual(int(txn_row(saved["txn_id"])["amount"]), 920)
+        self.assertEqual(fixed["refresh_message_id"], saved["reply_message_id"])
+
     def test_bare_amount_without_request_still_inserts(self):
         uid = self.new_user("bare")
         first = self.save_initial_expense(uid, amount=850, source="ランチ", category_code="food")
