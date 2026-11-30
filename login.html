@@ -9,127 +9,87 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
-<body class="neu-website-body">
-    <header class="neu-site-header-wrapper">
-        <nav class="neu-site-header" aria-label="Main navigation">
-            <a href="index.html" class="neu-site-brand">
-                <div class="neu-site-logo" id="brandLogo">
-                    <img src="logo.png" alt="Snap &amp; Track Logo" class="neu-site-logo-img">
-                </div>
-                <span class="neu-site-brand-name">Snap &amp; Track</span>
-            </a>
-            <div class="neu-nav-links">
-                <a href="index.html#features" class="neu-nav-link">Features</a>
-                <a href="index.html#how-it-works" class="neu-nav-link">How it works</a>
-                <a href="index.html#categories" class="neu-nav-link">Categories</a>
-                <a href="login.html" class="neu-nav-link active">Sign In</a>
+<body class="neu-login-only-body">
+    <div class="neu-login-card-wrap">
+        <div class="neu-login-card">
+            <div class="neu-login-avatar">
+                <img src="logo.png" alt="Snap &amp; Track Logo" class="neu-login-avatar-img">
             </div>
-            <div class="neu-header-actions">
-                <a href="category.html" class="neu-btn-pill-primary">Get Started</a>
-            </div>
-        </nav>
-    </header>
+            <h1 class="neu-login-title">Welcome back</h1>
+            <p class="neu-login-subtitle">Sign in to your Snap &amp; Track account</p>
 
-    <main class="neu-site-main neu-login-page-main">
-        <div class="neu-login-card-wrap">
-            <div class="neu-login-card">
-                <div class="neu-login-avatar">
-                    <img src="logo.png" alt="Snap &amp; Track Logo" class="neu-login-avatar-img">
+            <form id="loginForm" class="neu-login-form" novalidate>
+                <div class="neu-input-wrapper" id="emailWrapper">
+                    <label for="email" class="neu-input-label">Email</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        class="neu-input"
+                        placeholder="you@example.com"
+                        autocomplete="email"
+                        required
+                    >
+                    <span class="field-error" id="emailError"></span>
                 </div>
-                <h1 class="neu-login-title">Welcome back</h1>
-                <p class="neu-login-subtitle">Sign in to your Snap &amp; Track account</p>
 
-                <form id="loginForm" class="neu-login-form" novalidate>
-                    <div class="neu-input-wrapper" id="emailWrapper">
-                        <label for="email" class="neu-input-label">Email</label>
+                <div class="neu-input-wrapper" id="passwordWrapper">
+                    <label for="password" class="neu-input-label">Password</label>
+                    <div class="neu-input-toggle-wrap">
                         <input
-                            type="email"
-                            id="email"
-                            name="email"
+                            type="password"
+                            id="password"
+                            name="password"
                             class="neu-input"
-                            placeholder="you@example.com"
-                            autocomplete="email"
+                            placeholder="••••••••"
+                            autocomplete="current-password"
                             required
                         >
-                        <span class="field-error" id="emailError"></span>
+                        <button type="button" class="neu-toggle-pw" id="togglePassword" aria-label="Show password">
+                            <svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <svg class="eye-off-icon hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+                                <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+                                <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+                                <line x1="2" y1="2" x2="22" y2="22"></line>
+                            </svg>
+                        </button>
                     </div>
-
-                    <div class="neu-input-wrapper" id="passwordWrapper">
-                        <label for="password" class="neu-input-label">Password</label>
-                        <div class="neu-input-toggle-wrap">
-                            <input
-                                type="password"
-                                id="password"
-                                name="password"
-                                class="neu-input"
-                                placeholder="••••••••"
-                                autocomplete="current-password"
-                                required
-                            >
-                            <button type="button" class="neu-toggle-pw" id="togglePassword" aria-label="Show password">
-                                <svg class="eye-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                                    <circle cx="12" cy="12" r="3"></circle>
-                                </svg>
-                                <svg class="eye-off-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden">
-                                    <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
-                                    <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
-                                    <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
-                                    <line x1="2" y1="2" x2="22" y2="22"></line>
-                                </svg>
-                            </button>
-                        </div>
-                        <span class="field-error" id="passwordError"></span>
-                    </div>
-
-                    <div class="neu-options-row">
-                        <label class="neu-checkbox-label">
-                            <input type="checkbox" id="rememberMe">
-                            <span class="neu-checkmark"></span>
-                            <span>Remember me</span>
-                        </label>
-                    </div>
-
-                    <button type="submit" class="neu-submit-btn" id="submitBtn">
-                        <span class="btn-text">Sign In</span>
-                        <span class="btn-spinner hidden"></span>
-                    </button>
-                </form>
-
-                <div class="neu-auth-footer">
-                    <span>Don't have an account?</span>
-                    <a href="#signup" class="neu-signup-link">Sign up</a>
+                    <span class="field-error" id="passwordError"></span>
                 </div>
-                <div class="neu-login-back">
-                    <a href="index.html" class="neu-login-back-link">
-                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="19" y1="12" x2="5" y2="12"></line>
-                            <polyline points="12 19 5 12 12 5"></polyline>
-                        </svg>
-                        Back to home
-                    </a>
+
+                <div class="neu-options-row">
+                    <label class="neu-checkbox-label">
+                        <input type="checkbox" id="rememberMe">
+                        <span class="neu-checkmark"></span>
+                        <span>Remember me</span>
+                    </label>
                 </div>
+
+                <button type="submit" class="neu-submit-btn" id="submitBtn">
+                    <span class="btn-text">Sign In</span>
+                    <span class="btn-spinner hidden"></span>
+                </button>
+            </form>
+
+            <div class="neu-auth-footer">
+                <span>Don't have an account?</span>
+                <a href="#signup" class="neu-signup-link">Sign up</a>
+            </div>
+            <div class="neu-login-back">
+                <a href="index.html" class="neu-login-back-link">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="19" y1="12" x2="5" y2="12"></line>
+                        <polyline points="12 19 5 12 12 5"></polyline>
+                    </svg>
+                    Back to home
+                </a>
             </div>
         </div>
-    </main>
-
-    <footer class="neu-site-footer">
-        <div class="neu-site-footer-inner">
-            <div class="neu-footer-brand">
-                <div class="neu-site-logo">
-                    <img src="logo.png" alt="Snap &amp; Track Logo" class="neu-site-logo-img">
-                </div>
-                <span class="neu-site-brand-name">Snap &amp; Track</span>
-            </div>
-            <div class="neu-footer-links">
-                <a href="index.html#features">Features</a>
-                <a href="index.html#how-it-works">How it works</a>
-                <a href="category.html">Categories</a>
-                <a href="login.html">Sign In</a>
-            </div>
-            <p class="neu-footer-copy">© 2026 Snap &amp; Track — Smart money management</p>
-        </div>
-    </footer>
+    </div>
 
     <script src="script.js"></script>
 </body>
