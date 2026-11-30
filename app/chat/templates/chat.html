@@ -64,6 +64,7 @@
 (function(){
 var form=document.getElementById('chat-form'),thread=document.getElementById('thread'),ta=form.querySelector('textarea[name=message]'),btn=document.getElementById('send-btn'),composer=document.getElementById('composer'),keyInput=form.querySelector('input[name=turn_key]');
 var failed=null;
+function fit(){ta.style.height='0px';var max=parseFloat(getComputedStyle(ta).maxHeight)||140;ta.style.height=Math.min(ta.scrollHeight,max)+'px';ta.style.overflowY=ta.scrollHeight>max?'auto':'hidden';btn.disabled=!ta.value.trim();}
 function measure(){if(composer){document.documentElement.style.setProperty('--composer-h',composer.offsetHeight+'px');}}
 ta.addEventListener('input',fit);
 ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(form.requestSubmit){form.requestSubmit();}else{form.submit();}}});
