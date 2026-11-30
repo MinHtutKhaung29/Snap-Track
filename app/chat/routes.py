@@ -8,8 +8,13 @@ from app.shared import auth, csrf, db
 
 router = APIRouter()
 
-COMMITMENT_CARD_TYPES = ("commitment_proposal", "commitment_payment", "commitment")
-PENDING_TYPES = ("proposal", "commitment_proposal", "commitment_payment")
+COMMITMENT_CARD_TYPES = (
+    "commitment_proposal",
+    "commitment_payment",
+    "commitment",
+    "commitment_undone",
+)
+PENDING_TYPES = ("commitment_proposal", "commitment_payment")
 
 
 def _templates(request):
@@ -40,10 +45,25 @@ def _rows_after(uid, after_id):
     return rows
 
 
-def _render_rows(request, rows, csrf_token):
-    categories = db.fetch_all(
-        "SELECT code, category_name FROM categories WHERE kind = 'expense' ORDER BY sort_order"
+def _owned_rows(user_id, message_ids):
+    wanted = [value for value in message_ids if value]
+    if not wanted:
+        return []
+    rows = db.fetch_all(
+        "SELECT message_id, role, body, payload, created_at FROM chat_message "
+        "WHERE user_id = %s AND message_id IN (" + ", ".join(["%s"] * len(wanted)) + ") ORDER BY message_id",
+        tuple([user_id] + wanted),
     )
+    for row in rows:
+        row["payload"] = service.message_payload(row)
+    return rows
+
+
+def _render_rows(request, rows, csrf_token, categories=None):
+    if categories is None:
+        categories = db.fetch_all(
+            "SELECT code, category_name FROM categories WHERE kind = 'expense' ORDER BY sort_order"
+        )
     env = request.app.state.templates.env
     default_partial = env.get_template("_msg.html")
     commitment_partial = env.get_template("_commitment_msg.html")
@@ -64,12 +84,33 @@ def _render_rows(request, rows, csrf_token):
     return html
 
 
+def _turn_response(request, user_id, result, csrf_token, status_code=200):
+    rows = _owned_rows(user_id, [result.get("user_message_id"), result.get("reply_message_id")])
+    categories = db.fetch_all(
+        "SELECT code, category_name FROM categories WHERE kind = 'expense' ORDER BY sort_order"
+    )
+    return JSONResponse(
+        {
+            "ok": bool(result.get("ok")),
+            "type": result.get("type"),
+            "error": result.get("error"),
+            "retryable": bool(result.get("retryable")),
+            "turn_key": result.get("key"),
+            "user_message_id": result.get("user_message_id"),
+            "reply_message_id": result.get("reply_message_id"),
+            "html": _render_rows(request, rows, csrf_token, categories),
+        },
+        status_code=status_code,
+    )
+
+
 @router.get("/chat")
 def chat_page(request: Request):
     user = auth.current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    messages = service.thread(_uid(user))
+    uid = _uid(user)
+    messages = service.thread(uid)
     categories = db.fetch_all(
         "SELECT code, category_name FROM categories WHERE kind = 'expense' ORDER BY sort_order"
     )
@@ -82,33 +123,53 @@ def chat_page(request: Request):
             "categories": categories,
             "today": tools.today_jst(),
             "csrf_token": csrf.issue_token(request),
+            "turn_key": service.new_turn_key(),
+            "draft": service.recoverable_draft(uid),
         },
     )
 
 
 @router.post("/chat/send")
-def chat_send_json(request: Request, message: str = Form(""), csrf_token: str = Form("")):
+def chat_send_json(
+    request: Request,
+    message: str = Form(""),
+    turn_key: str = Form(""),
+    csrf_token: str = Form(""),
+):
     csrf.verify_token(request, csrf_token)
     user = auth.current_user(request)
     if user is None:
         return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
     uid = _uid(user)
-    before = db.fetch_one(
-        "SELECT COALESCE(MAX(message_id), 0) AS m FROM chat_message WHERE user_id = %s", (uid,)
-    )
-    result = service.handle_turn(uid, message)
-    rows = _rows_after(uid, before["m"])
-    html = _render_rows(request, rows, csrf_token)
-    return JSONResponse({"ok": bool(result.get("ok")), "type": result.get("type"), "html": html})
+    result = service.handle_turn(uid, message, (turn_key or "").strip() or None)
+    if result.get("error") == "conflict":
+        return _turn_response(request, uid, result, csrf_token, status_code=409)
+    if result.get("error") == "invalid_key":
+        return JSONResponse({"ok": False, "error": "invalid_key", "retryable": False}, status_code=400)
+    return _turn_response(request, uid, result, csrf_token)
 
 
 @router.post("/chat")
-def chat_send(request: Request, message: str = Form(""), csrf_token: str = Form("")):
+def chat_send(
+    request: Request,
+    message: str = Form(""),
+    turn_key: str = Form(""),
+    csrf_token: str = Form(""),
+):
     csrf.verify_token(request, csrf_token)
     user = auth.current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
-    service.handle_turn(_uid(user), message)
+    uid = _uid(user)
+    draft = service.recoverable_draft(uid)
+    submitted = (turn_key or "").strip()
+    if draft and draft["text"] == (message or "").strip():
+        key = draft["key"]
+    elif service.valid_turn_key(submitted):
+        key = submitted
+    else:
+        key = None
+    service.handle_turn(uid, message, key)
     return RedirectResponse("/chat", status_code=303)
 
 
@@ -178,6 +239,7 @@ def chat_confirm(
     )
     return RedirectResponse("/chat", status_code=303)
 
+
 @router.post("/chat/cancel/{message_id}")
 def chat_cancel(request: Request, message_id: int, csrf_token: str = Form("")):
     csrf.verify_token(request, csrf_token)
@@ -196,6 +258,16 @@ def chat_cancel(request: Request, message_id: int, csrf_token: str = Form("")):
                 "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
                 ("キャンセルしました。", json.dumps(payload, ensure_ascii=False), message_id, _uid(user)),
             )
+    return RedirectResponse("/chat", status_code=303)
+
+
+@router.post("/chat/commitments/undo/{message_id}")
+def chat_undo_creation(request: Request, message_id: int, csrf_token: str = Form("")):
+    csrf.verify_token(request, csrf_token)
+    user = auth.current_user(request)
+    if user is None:
+        return RedirectResponse("/login", status_code=303)
+    service.undo_creation(_uid(user), message_id)
     return RedirectResponse("/chat", status_code=303)
 
 

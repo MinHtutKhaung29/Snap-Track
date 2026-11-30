@@ -26,8 +26,16 @@
   <div class="day"><span>{% if today and day == today %}今日{% elif day %}{{ day.year }}/{{ day.month }}/{{ day.day }}{% else %}このスレッド{% endif %}</span></div>
   {% endif %}
   {% set show_time = not nxt or nxt.role != m.role %}
+  {% set card_type = m.payload.type if m.payload else none %}
+  {% if card_type in ("commitment", "commitment_proposal", "commitment_payment", "commitment_undone") %}
+  {% include "_commitment_msg.html" %}
+  {% else %}
   {% include "_msg.html" %}
+  {% endif %}
   {% endfor %}
+  {% if draft %}
+  <div class="msg bot status" id="chat-status" role="status"><p>送信できませんでした。もう一度送信できます。</p></div>
+  {% endif %}
 </section>
 <div class="composer" id="composer">
   <div class="composer-row">
@@ -39,9 +47,10 @@
         <input type="file" name="photo" accept="image/*" capture="environment" onchange="this.form.submit()">
       </label>
     </form>
-    <form method="post" action="/chat" class="chat-form" id="chat-form" data-busy="0">
+    <form method="post" action="/chat" class="chat-form" id="chat-form" data-busy="0" data-retry="{% if draft %}1{% else %}0{% endif %}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <textarea name="message" rows="1" placeholder="今日 ランチ 850円" autocomplete="off" required autofocus></textarea>
+      <input type="hidden" name="turn_key" value="{% if draft %}{{ draft.key }}{% else %}{{ turn_key }}{% endif %}">
+      <textarea name="message" rows="1" placeholder="今日 ランチ 850円" autocomplete="off" required autofocus>{% if draft %}{{ draft.text }}{% endif %}</textarea>
     </form>
   </div>
   <button form="chat-form" type="submit" id="send-btn" class="send" aria-label="送信" title="送信">
@@ -53,33 +62,43 @@
 {% block foot %}
 <script>
 (function(){
-var form=document.getElementById('chat-form'),thread=document.getElementById('thread'),ta=form.querySelector('textarea[name=message]'),btn=document.getElementById('send-btn'),composer=document.getElementById('composer');
-function fit(){ta.style.height='0px';var max=parseFloat(getComputedStyle(ta).maxHeight)||140;ta.style.height=Math.min(ta.scrollHeight,max)+'px';ta.style.overflowY=ta.scrollHeight>max?'auto':'hidden';btn.disabled=!ta.value.trim();}
+var form=document.getElementById('chat-form'),thread=document.getElementById('thread'),ta=form.querySelector('textarea[name=message]'),btn=document.getElementById('send-btn'),composer=document.getElementById('composer'),keyInput=form.querySelector('input[name=turn_key]');
+var failed=null;
 function measure(){if(composer){document.documentElement.style.setProperty('--composer-h',composer.offsetHeight+'px');}}
 ta.addEventListener('input',fit);
 ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(form.requestSubmit){form.requestSubmit();}else{form.submit();}}});
 if(window.ResizeObserver){new ResizeObserver(measure).observe(composer);}
 function bottom(){window.scrollTo(0,document.body.scrollHeight);}
-function bubble(text){var d=document.createElement('div');d.className='msg me';var p=document.createElement('p');p.textContent=text;d.appendChild(p);thread.appendChild(d);var intro=thread.querySelector('.intro');if(intro){intro.remove();}}
+function hex(){var b=new Uint8Array(16),i,out='';if(window.crypto&&window.crypto.getRandomValues){window.crypto.getRandomValues(b);}else{for(i=0;i<16;i++){b[i]=Math.floor(Math.random()*256);}}for(i=0;i<16;i++){out+=('0'+b[i].toString(16)).slice(-2);}return out;}
+function setRetry(on){form.dataset.retry=on?'1':'0';btn.textContent=on?'再試行':'送信';}
+function status(on){var n=document.getElementById('chat-status');if(!on){if(n){n.remove();}return;}if(n){return;}n=document.createElement('div');n.id='chat-status';n.className='msg bot status';n.setAttribute('role','status');var p=document.createElement('p');p.textContent='送信できませんでした。もう一度送信できます。';n.appendChild(p);thread.appendChild(n);bottom();}
+function bubble(text){var d=document.createElement('div');d.className='msg me';var p=document.createElement('p');p.textContent=text;d.appendChild(p);thread.appendChild(d);var intro=thread.querySelector('.intro');if(intro){intro.remove();}return d;}
 function thinking(){var d=document.createElement('div');d.className='msg bot thinking';d.innerHTML='<i></i><i></i><i></i>';thread.appendChild(d);return d;}
-function fail(){var d=document.createElement('div');d.className='msg bot';var p=document.createElement('p');p.textContent='送信できませんでした。通信を確認してもう一度お試しください。';d.appendChild(p);thread.appendChild(d);}
+function sync(html,res){var t=document.createElement('template');t.innerHTML=html;Array.prototype.slice.call(t.content.children).forEach(function(n){var id=n.getAttribute&&n.getAttribute('data-message-id');if(!id){if(!n.classList.contains('me')){thread.appendChild(n);}return;}var old=thread.querySelector('[data-message-id="'+id+'"]');if(old){old.replaceWith(n);return;}if(failed&&failed.bubble&&String(id)===String(res.user_message_id)){failed.bubble.replaceWith(n);failed.bubble=null;return;}thread.appendChild(n);});}
+function broken(retryable){ta.value=failed.text;fit();ta.focus();status(true);if(retryable){setRetry(true);}else{failed=null;setRetry(false);}}
 form.addEventListener('submit',function(e){
   if(!window.fetch){return;}
   e.preventDefault();
   var text=ta.value.trim();
   if(!text||form.dataset.busy==='1'){return;}
-  bubble(text);
+  var reuse=failed&&failed.text===text;
+  var key=reuse?failed.key:hex();
+  var node=reuse?failed.bubble:bubble(text);
+  failed={text:text,key:key,bubble:node};
+  keyInput.value=key;
+  status(false);setRetry(false);
   ta.value='';fit();ta.focus();bottom();
   var dots=thinking();bottom();
   form.dataset.busy='1';btn.disabled=true;
   var data=new FormData(form);data.set('message',text);
   fetch('/chat/send',{method:'POST',body:data,headers:{'Accept':'application/json'}})
     .then(function(r){return r.json();})
-    .then(function(res){dots.remove();if(res.html){var t=document.createElement('template');t.innerHTML=res.html;Array.prototype.forEach.call(Array.from(t.content.children),function(n){if(!n.classList.contains('me')){thread.appendChild(n);}});}else{fail();}})
-    .catch(function(){dots.remove();fail();})
-    .then(function(){form.dataset.busy='0';btn.disabled=!ta.value.trim();bottom();});
+    .then(function(res){dots.remove();if(res&&res.ok){if(res.html){sync(res.html,res);}failed=null;status(false);setRetry(false);}else{broken(Boolean(res&&res.retryable));}})
+    .catch(function(){dots.remove();broken(true);})
+    .then(function(){form.dataset.busy='0';btn.disabled=false;bottom();});
 });
-document.querySelectorAll('.chip').forEach(function(c){c.addEventListener('click',function(){ta.value=c.dataset.fill;fit();ta.focus();});});
+document.querySelectorAll('.chip').forEach(function(c){c.addEventListener('click',function(){ta.value=c.dataset.fill;failed=null;status(false);setRetry(false);fit();ta.focus();});});
+if(form.dataset.retry==='1'&&keyInput.value){failed={text:ta.value,key:keyInput.value,bubble:null};}
 fit();bottom();
 })();
 </script>

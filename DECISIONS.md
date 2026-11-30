@@ -201,3 +201,66 @@
 - **Tests:** `test_card_trim` 14/14 now asserts the hint is gone, stamps exist, 直す is absent and `data-modal` is present; `proposal_card` journey 21/21 now covers float, veil, `aria-modal`, Escape-returns-without-saving, card stays and reopens, outside tap never saves, save works, and the footer sits inside the entity.
 - **Files:** `app/chat/templates/_msg.html`, `app/static/ask.js`, `app/static/ask.css`, `tests/test_card_trim.py`, `.verify/journeys/proposal_card.py`, `.verify/journeys/swipe_gestures.py`, `documents/_extract/recon/probe_modal.py`
 
+### 2026-11-28 — Clean setup on the new machine, and the package list that lied
+- **What:** the repo was re-cloned to `C:\users\user\desktop\snapandtrack`, MySQL 8.4.9 and the Python environment were rebuilt from nothing, and `requirements.txt` was corrected.
+- **Why:** the project has to run and be proven again on this machine before building continues, and the app could not even import here.
+- **Decisions:**
+  - MySQL came from the no-install ZIP, not `winget install`. The shell is not elevated, so an installer would have stopped at a UAC prompt, and the old machine already ran `mysqld` as a plain process for the same reason.
+  - `requirements.txt` was missing `pillow`, `qrcode` and `playwright`. `app/receipts/storage.py` imports `PIL` at startup, so a fresh install died on import. Every unlisted third-party import was found by scanning all Python files, not by fixing the one traceback.
+  - `.env` carries `AI_MODE=stub` for now. The old Gemini key was flagged for revocation, so stub keeps the server honest instead of failing every chat turn with a network error. It must be removed once a new key exists, or the AI suites look green while proving nothing.
+  - `ui_instant`'s thinking-dot check was proven non-vacuous rather than trusted: the dot is in the DOM at the moment `fetch` is called, so the single FAIL is a 350 ms sample racing a ~200 ms stub reply. A first probe that slept inside a route handler was thrown away because blocking the page invalidated it.
+  - The missing photos under `documents/` are not a defect to patch: that folder is gitignored on purpose, so fixtures are regenerated with `tools/make_test_images.py` or supplied by the owner.
+- **Files:** `requirements.txt`, `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`
+
+### 2026-11-28 — Live AI back on, and the flake that is a test budget
+- **What:** a fresh Gemini key went into `.env`, `AI_MODE=stub` came out, the app restarted, and every model-backed suite was re-run.
+- **Why:** stub mode proves our own logic and nothing about the model, so the setup could not be called done while the AI half was unproven.
+- **Decisions:**
+  - The key was proven with one cheap live call (`tools/repro_request.py`, HTTP 200) before any suite ran, so a bad key would not be misread as an app failure.
+  - `ui_instant` passed twice and timed out twice on the same 180 s wait. The first diagnosis (the app's 60 + 120 + 120 retry budget beating the test's 180 s) was **wrong** and was thrown away: the run still timed out with the limit raised to 360 s. The real cause is that the test waited for `.bot.entry` and `.bot.answer`, classes that only exist when the model chooses a tool, so a prose answer left the wait spinning for its whole budget and then reported a timeout instead of the truth. The wait now needs only a settled turn, and the card is an assertion that prints the actual classes. The limit still went to 360 s, because the app really does allow up to 300 s for one turn.
+  - `ui_image_forms` carried the same 180 s default and went to 360 s for the same reason. `ui_capture` was left alone: it records screenshots rather than gating anything.
+  - `ui_receipts` and the `receipts` journey were left unrun rather than fed a fake photo. A synthetic receipt would prove the flow and nothing about reading, and P0.5 needs the owner's real receipts anyway.
+  - The fixtures for `test_extract` were regenerated with `tools/make_test_images.py` instead of copying them in from elsewhere, because that is the repo's own supported path.
+  - The key now lives in the chat transcript as well as `.env`. `.env` is gitignored, but if that transcript is ever shared the key should be revoked and replaced.
+- **Files:** `.env` (gitignored), `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`
+
+### 2026-11-28 — P4 facts and history, built while another agent held the tree
+- **What:** added `save_fact` and `search_history`, loaded saved facts into the system prompt, and proved both against the real model.
+- **Why:** the plan promised memory over months and nothing wrote `memory_fact`; `search_history` did not exist at all. Without them the assistant re-asks what it was already told.
+- **Decisions:**
+  - No `read_facts` tool. `docs/base-plan.md` §5 already puts up to 20 facts in every prompt, and `docs/implementation-plan.md` is the older list. A tool the model never needs is one more declaration to mis-call.
+  - `value` is capped at 64 characters, not the plan's 255, because `db/schema.py` defines `VARCHAR(64)`. Refusing at 64 is honest; letting MySQL truncate a remembered fact is not.
+  - Facts are stored under a closed topic list and day topics are normalised to 1–31, because P0.5 showed the model inventing `topic: 給料日`. The live run confirmed the need: the model sent `value: "25日"`, not `"25"`.
+  - `search_history` uses `INSTR(body, %s) > 0` instead of `LIKE`, so a keyword of `%` or `_` cannot become a wildcard and no escaping is needed.
+  - The first live screenshot showed the answer repeating the bot's own 「記録しました」 lines. The search now reads `role = 'user'` only, so history is what the person said and did, not the app's echo. This narrows the plan's literal "search `chat_message.body`" on purpose.
+  - Neither tool sits behind the confirm gate. The gate exists to stop a wrong amount reaching the ledger; remembering a salary day writes no money, so a second confirmation would be noise.
+  - Evidence was taken from a second server on port 8011, not 8010, because 8010 was serving the pre-change process while another agent used it. `tests/smoke_chat.py` gained both journeys (9 → 11 checks) so the gate covers them from now on.
+  - `tests/test_commitments.py` asserted the exact tool list; it now expects both new names, so the contract cannot drift silently.
+  - Nothing was committed: the checkout belongs to another agent's branch `fix/setup-and-test-waits` (PR #5), and the worktree-isolation path is refused while the tree is dirty. A patch backup sits in the system temp folder until the owner chooses own-branch versus fold-into-#5.
+- **Files:** `app/chat/tools.py`, `app/chat/service.py`, `tests/test_memory.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/capture_p4.py`, `tools/check_tool_choice.py`, `tools/make_p4_report.py`, `docs/p4-facts-and-history.md`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-29 — M5: chat only, every money record saves at once
+- **What:** removed the confirm card for expenses, income, bills and installments; added a 24 h undo for auto-created bills; gave every send a turn key so a retry returns the first result; floored a new schedule at JST today; mapped rent to その他 on the server; and made a reload draw saved bill cards with their undo.
+- **Why:** the owner works only through typed chat and does not want to be asked to save. The visual review also showed a dropped turn, a bill born already overdue, and rent drifting between categories.
+- **Decisions:**
+  - The amount gate stays even though the card goes. The card was the symptom; the literal-digit rule is what stops the model inventing an amount.
+  - A guessed or absent date saves immediately. The server resolves 今日/昨日/おととい/先週 and explicit forms; a future-only cue writes nothing and says so.
+  - A retry is the same send, not the same text. A 32-character turn key anchored on one user row makes a replay return the first card; two identical messages with different keys can still be two real purchases.
+  - The ledger row and its card commit in one transaction, inside `finish_turn`, with no database lock held across the provider call. A late failure cannot overwrite a committed result.
+  - A bill or installment also saves at once. The old confirm endpoint survives only for cards already pending; new creation never asks.
+  - A schedule's first due date is floored at JST today in `create_commitment` before INSERT, and a preview whose first due date no longer matches is rejected rather than silently changed.
+  - Rent maps to その他 on the server from the title (`家賃`/`賃料`, excluding guarantee and subsidy), because a prompt rule is not a guarantee. No tenth category was added; that remains an owner decision about the reporting model, not a fix for drift.
+  - A bill's undo is a separate CSRF route and only cancels an active, unpaid schedule with no live linked payment inside 24 h JST. It deliberately does not reuse the transaction undo.
+  - The first live capture after CMT-03 showed the model answering 「登録しました。開始日はいつからにしますか？」 without calling a tool. The prompt now says to default the start to today and never claim a save without a tool call; `smoke_chat` gained a live check for it (13 → 14).
+  - One `test_commitments` run failed once with a single error, then passed five consecutive runs. It was not reproducible, so it is recorded as a residual watchdog item rather than claimed fixed.
+- **Files:** `app/chat/service.py`, `app/chat/tools.py`, `app/chat/routes.py`, `app/commitments/store.py`, `app/chat/templates/chat.html`, `app/chat/templates/_msg.html`, `app/commitments/templates/_commitment_msg.html`, `tests/test_confirm.py`, `tests/test_gate.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/ui_instant.py`, `tests/ui_capture.py`, `tests/ui_report.py`, `tools/make_report.py`, `tools/make_chat_assets.py`, `.verify/journeys/chat.py`, `.verify/features/chat.md`, `docs/base-plan.md`, `docs/plans/2026-11-29-*`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-30 — Second laptop synced to the M5 branch
+- **What:** fetched GitHub, created the two missing local branches, and switched this machine to `feat/m5-chat-only` (dff920f).
+- **Why:** the owner wants to keep working on this laptop, and this branch already carries PR #5's fixes plus P4 and all of M5.
+- **Decisions:**
+  - Nothing new was installed: `.venv` here already matched `requirements.txt`, including the three packages PR #5 added (`pillow`, `qrcode`, `playwright`).
+  - Both new branches were created with `--track` before switching, so a later `git pull` is one word on this machine.
+  - No branch was deleted, rewritten or force-updated, and the working tree was clean before and after the switch.
+  - Check run on this machine: `test_gate` 72/72, exit 0.
+- **Files:** `MEMORY.md`, `DECISIONS.md`

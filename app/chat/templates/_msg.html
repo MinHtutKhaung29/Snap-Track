@@ -1,8 +1,8 @@
 {% set p = m.payload %}
 {% if m.role == "user" %}
-<div class="msg me"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+<div class="msg me" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
 {% elif p and p.type == "saved" and p.txn %}
-<div class="pair">
+<div class="pair" data-message-id="{{ m.message_id }}">
   <div class="msg bot entry">
     <div class="amt">{% if p.txn.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.txn.amount) }}</div>
     <div class="meta"><span class="cat"><i></i>{{ p.txn.category }}</span><span class="sub">{{ p.txn.source or "未入力" }}</span><span class="sub">{{ p.txn.date_label }}</span></div>
@@ -15,41 +15,20 @@
   </div>
 </div>
 {% elif p and p.type == "undone" and p.txn %}
-<div class="msg bot entry undone">
+<div class="msg bot entry undone" data-message-id="{{ m.message_id }}">
   <div class="amt strike">¥{{ "{:,}".format(p.txn.amount) }}</div>
   <div class="meta"><span class="cat"><i></i>{{ p.txn.category }}</span><span class="sub">{{ p.txn.date_label }}</span></div>
   <div class="meta"><span class="sub">取り消し済み</span></div>
   {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
 {% elif p and p.type == "proposal" and p.status == "pending" %}
-<link rel="stylesheet" href="/static/ask.css">
-<div class="msg bot entry swipe" data-state="open" data-modal="confirm" tabindex="0" role="group" aria-labelledby="prop-label-{{ m.message_id }}">
-  <button type="button" class="modal-x" data-modal-close hidden aria-label="閉じる">×</button>
-  <div class="label" id="prop-label-{{ m.message_id }}">この内容で記録しますか？</div>
-  <div class="line">
-    <span class="amt">{% if p.preview.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.preview.amount) }}</span>
-    <span class="cat"><i></i>{{ p.preview.category }}</span>
-    <span class="sub">{{ p.preview.source or "未入力" }}</span>
-    {% if p.preview.date_short and not p.preview.is_today %}<span class="sub">{{ p.preview.date_short }}</span>{% endif %}
-  </div>
-  {% if p.preview.reason == "date_inferred" %}<p class="warn">日付は推測です</p>{% endif %}
-  {% if p.preview.reason == "amount_not_in_message" %}<p class="warn">金額がメッセージにありません</p>{% endif %}
-  <span class="stamp stamp-left" data-stamp="left">やめる</span>
-  <span class="stamp stamp-right" data-stamp="right">保存</span>
-  <div class="swipe-acts">
-    <form method="post" action="/chat/cancel/{{ m.message_id }}" data-swipe="left">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="swipe-btn swipe-left">やめる</button>
-    </form>
-    <form method="post" action="/chat/confirm/{{ m.message_id }}" data-swipe="right">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <button type="submit" class="swipe-btn swipe-right">保存する</button>
-    </form>
-  </div>
+<div class="msg bot" data-message-id="{{ m.message_id }}">
+  <p>{{ m.body }}</p>
+  <p class="sub">この記録は保存されていません。</p>
   {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
 {% elif p and p.type == "answer" and p.data %}
-<div class="msg bot answer">
+<div class="msg bot answer" data-message-id="{{ m.message_id }}">
   <div class="label">{{ "支出" if p.data.kind == "expense" else "収入" }}合計<span class="sub">{{ p.data.from }} 〜 {{ p.data.to }}</span></div>
   <div class="amt">{% if p.data.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.data.total) }}</div>
   {% if p.data.rows|length > 1 %}
@@ -64,5 +43,5 @@
 {% elif p and p.type == "question" %}
 {% include "_ask.html" %}
 {% else %}
-<div class="msg bot"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+<div class="msg bot" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
 {% endif %}

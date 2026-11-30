@@ -1,24 +1,52 @@
 import json
-import time
+import re
+import secrets
 from datetime import date
+
+LAST_TIMINGS = {}
 
 from app.commitments import store as commitment_store
 from app.shared import ai, db
-from app.shared.config import settings
+from app.shared.format import jp_date
 from app.chat import tools as toolbox
 
 HISTORY_LIMIT = 20
+FACT_LIMIT = 20
 UNDO_EXPIRED_BODY = "24時間を過ぎた記録は取り消せません。"
 COMMITMENT_CONTEXT_LIMIT = 10
+TURN_KEY = re.compile(r"[0-9a-f]{32}\Z")
+PROVIDER_ERROR = "provider"
+AMOUNT_ASK_BODY = "金額を教えてください。"
+AMOUNT_WRONG_BODY = "その金額はメッセージにありません。金額を数字でもう一度教えてください。"
+DATE_WRONG_BODY = "その日付では記録できません。いつの記録かもう一度教えてください。"
+INVALID_BODY = "うまく理解できませんでした。金額と日付をもう一度教えてください。"
+COMMITMENT_INVALID_BODY = "支払い予定を作成できませんでした。内容をもう一度教えてください。"
+STALE_DATE_BODY = "初回の日付が変わりました。支払い予定をもう一度送ってください。"
+STALE_CATEGORY_BODY = "カテゴリが変わりました。支払い予定をもう一度送ってください。"
+
+CREATION_MISSING_QUESTION = (
+    ("title", "何の支払いか教えてください。"),
+    ("months", "何回払いか教えてください。"),
+    ("due_day", "毎月何日に支払うか教えてください。"),
+    ("start_date", "いつから始めるか教えてください。"),
+    ("category_code", "カテゴリを教えてください。"),
+)
 
 SYSTEM = (
     "あなたは個人のお金管理アプリ「Snap & Track」の中のアシスタントです。"
     "今日は {today} です。ユーザーは日本語・英語・混在で話します。"
-    "金額は必ずツールで記録します。金額・日付・カテゴリを推測してはいけません。"
-    "必要な金額・日付が分からないときは、短い文章で1つだけ質問してください（例: 金額はいくらですか？）。"
-    "カテゴリや記録の可否のように、はい/いいえで決まる確認は文章ではなく必ず ask_user を呼んでください。"
-    "カテゴリが2つ以上あり得る場合や、支出か収入か決められない場合は、提案を作る前に ask_user で1回だけ確認してください。"
+    "使った金額やもらった金額を伝えられたら、その金額で record_expense か record_income を呼んでください。"
+    "金額はその発言に書かれた数字だけを使い、推測してはいけません。"
+    "日付とカテゴリは文脈から決めてよく、日付を聞き返してはいけません。"
+    "毎月の支払いや分割払いの登録には create_bill か create_installment を使い、金額（分割は総額）は発言に書かれた数字だけを使ってください。"
+    "支払日や回数など必要な情報が足りなければ1文だけ短く質問してください。"
+    "開始日の指定がなければ今日を開始日にしてください。開始日を聞き返してはいけません。"
+    "ツールを呼ばずに「登録しました」と書いてはいけません。"
+    "合計や履歴の質問には query_money か search_history を使ってください。"
+    "お金を記録する話か、質問か、覚えておく話かを見分けてください。"
+    "カテゴリが2つ以上あり得る場合だけ、記録する前に ask_user で1回だけ確認してください。"
     "カテゴリは次のコードだけを使います: expense=food,transport,daily,social,utility,other / income=salary,support,other_income。"
+    "家賃の支払い予定ではタイトルに「家賃」または「賃料」を残し、カテゴリは other を使ってください。"
     "雑談やお金と関係ない質問には、お金の記録を手伝うことだけできると短く答えてください。"
     "返答は日本語で、1〜2文の短い文にしてください。"
 )
@@ -27,6 +55,11 @@ COMMITMENT_CONTEXT = (
     "ユーザーの支払い予定（有効）:\n{lines}\n"
     "支払ったと報告されたら mark_paid を commitment_id 付きで呼んでください。"
     "この一覧に無い id を作ってはいけません。支払い予定の登録は create_bill か create_installment です。"
+)
+
+FACT_CONTEXT = (
+    "ユーザーについて覚えていること:\n{lines}\n"
+    "これは参考にしてよいですが、金額と日付の根拠にしてはいけません。"
 )
 
 PAYMENT_ERROR_BODY = {
@@ -60,41 +93,59 @@ def commitment_lines(rows):
 
 def system_prompt(user_id):
     prompt = SYSTEM.format(today=toolbox.today_jst().isoformat())
+    facts = load_facts(user_id)
+    if facts:
+        prompt += FACT_CONTEXT.format(lines="\n".join(fact_lines(facts)))
     rows = commitment_store.list_commitments(user_id, "active", limit=COMMITMENT_CONTEXT_LIMIT)
     if not rows:
         return prompt
     return prompt + COMMITMENT_CONTEXT.format(lines="\n".join(commitment_lines(rows)))
 
 
-def check_quota(user_id):
-    rows = db.fetch_all(
-        "SELECT call_count FROM ai_usage WHERE user_id = %s AND usage_date = %s",
-        (user_id, date.today()),
-    )
-    used = int(rows[0]["call_count"]) if rows else 0
-    if used >= settings.ai_daily_cap:
-        return False
-    return True
-
-
-def bump_quota(user_id):
-    db.execute(
-        "INSERT INTO ai_usage (user_id, usage_date, call_count) VALUES (%s, %s, 1) "
-        "ON DUPLICATE KEY UPDATE call_count = call_count + 1",
-        (user_id, date.today()),
+def load_facts(user_id):
+    return db.fetch_all(
+        "SELECT topic, value FROM memory_fact WHERE user_id = %s ORDER BY topic LIMIT %s",
+        (user_id, FACT_LIMIT),
     )
 
 
-def load_history(user_id):
+def fact_lines(rows):
+    return ["- " + toolbox.FACT_LABEL.get(row["topic"], row["topic"]) + ": " + row["value"] for row in rows]
+
+
+def new_turn_key():
+    return secrets.token_hex(16)
+
+
+def valid_turn_key(value):
+    return isinstance(value, str) and TURN_KEY.fullmatch(value) is not None
+
+
+def message_payload(row):
+    value = row.get("payload") if row is not None else None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return {}
+    return value if isinstance(value, dict) else {}
+
+
+def turn_contents(user_id, anchor):
     rows = db.fetch_all(
-        "SELECT role, body FROM chat_message WHERE user_id = %s ORDER BY message_id DESC LIMIT %s",
-        (user_id, HISTORY_LIMIT),
+        "SELECT role, body, payload FROM chat_message WHERE user_id = %s AND message_id < %s "
+        "ORDER BY message_id DESC LIMIT %s",
+        (user_id, anchor["message_id"], HISTORY_LIMIT),
     )
     rows.reverse()
     contents = []
     for row in rows:
+        payload = message_payload(row)
+        if row["role"] == "user" and payload.get("type") == "turn" and payload.get("state") != "done":
+            continue
         role = "user" if row["role"] == "user" else "model"
         contents.append({"role": role, "parts": [{"text": row["body"]}]})
+    contents.append({"role": "user", "parts": [{"text": anchor["body"]}]})
     return contents
 
 
@@ -106,141 +157,358 @@ def store(user_id, role, body, payload=None):
     return message_id
 
 
+def insert_reply(cur, user_id, body, payload):
+    cur.execute(
+        "INSERT INTO chat_message (user_id, role, body, payload) VALUES (%s, 'assistant', %s, %s)",
+        (user_id, body, json.dumps(payload, ensure_ascii=False)),
+    )
+    return cur.lastrowid
+
+
 def thread(user_id):
     rows = db.fetch_all(
         "SELECT message_id, role, body, payload, created_at FROM chat_message WHERE user_id = %s ORDER BY message_id",
         (user_id,),
     )
     for row in rows:
-        if isinstance(row["payload"], str):
-            try:
-                row["payload"] = json.loads(row["payload"])
-            except ValueError:
-                row["payload"] = None
+        row["payload"] = message_payload(row) or None
     return rows
 
 
-LAST_TIMINGS = {}
+def claim_turn(user_id, key, text):
+    with db.cursor(commit=True) as cur:
+        cur.execute("SELECT user_id FROM users WHERE user_id = %s FOR UPDATE", (user_id,))
+        if cur.fetchone() is None:
+            return {"error": "missing_user"}
+        cur.execute(
+            "SELECT message_id, body, created_at, payload FROM chat_message WHERE user_id = %s "
+            "AND role = 'user' AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.type')) = 'turn' "
+            "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.key')) = %s FOR UPDATE",
+            (user_id, key),
+        )
+        row = cur.fetchone()
+        if row is not None:
+            payload = message_payload(row)
+            return {
+                "conflict": row["body"] != text,
+                "message_id": row["message_id"],
+                "body": row["body"],
+                "created_at": row["created_at"],
+                "payload": payload,
+                "state": payload.get("state") or "open",
+                "key": key,
+            }
+        cur.execute(
+            "INSERT INTO chat_message (user_id, role, body, payload) VALUES (%s, 'user', %s, %s)",
+            (user_id, text, json.dumps({"type": "turn", "key": key, "state": "open"}, ensure_ascii=False)),
+        )
+        message_id = cur.lastrowid
+        cur.execute(
+            "SELECT created_at FROM chat_message WHERE message_id = %s AND user_id = %s",
+            (message_id, user_id),
+        )
+        created_at = cur.fetchone()["created_at"]
+    return {
+        "conflict": False,
+        "message_id": message_id,
+        "body": text,
+        "created_at": created_at,
+        "payload": {"type": "turn", "key": key, "state": "open"},
+        "state": "open",
+        "key": key,
+    }
 
 
-def handle_turn(user_id, text):
-    started = time.perf_counter()
-    marks = {"store_ms": 0, "history_ms": 0, "model_ms": 0}
+def fail_turn(user_id, message_id):
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s AND role = 'user' FOR UPDATE",
+            (message_id, user_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return False
+        payload = message_payload(row)
+        if payload.get("state") == "done":
+            return False
+        payload["state"] = "failed"
+        cur.execute(
+            "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
+            (json.dumps(payload, ensure_ascii=False), message_id, user_id),
+        )
+    return True
 
-    def finish(result):
-        LAST_TIMINGS.clear()
-        LAST_TIMINGS.update(dict(marks, total_ms=round((time.perf_counter() - started) * 1000)))
-        return result
 
+def recoverable_draft(user_id):
+    row = db.fetch_one(
+        "SELECT message_id, body, payload FROM chat_message WHERE user_id = %s AND role = 'user' "
+        "AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.type')) = 'turn' ORDER BY message_id DESC LIMIT 1",
+        (user_id,),
+    )
+    if row is None:
+        return None
+    payload = message_payload(row)
+    if payload.get("state") != "failed":
+        return None
+    return {"message_id": row["message_id"], "text": row["body"], "key": payload.get("key")}
+
+
+def turn_result(anchor, reply_payload, reply_id, txn_id=None, replayed=False, commitment_id=None):
+    result = {
+        "ok": True,
+        "type": reply_payload.get("type") or "text",
+        "retryable": False,
+        "replayed": replayed,
+        "key": anchor["key"],
+        "user_message_id": anchor["message_id"],
+        "reply_message_id": reply_id,
+        "txn_id": txn_id,
+    }
+    if commitment_id is not None:
+        result["commitment_id"] = commitment_id
+    return result
+
+
+def replay_turn(user_id, anchor):
+    reply_id = anchor["payload"].get("reply_id")
+    reply = None
+    if reply_id:
+        reply = db.fetch_one(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s",
+            (reply_id, user_id),
+        )
+    reply_payload = message_payload(reply)
+    txn_id = (reply_payload.get("txn") or {}).get("txn_id")
+    commitment_id = (reply_payload.get("commitment") or {}).get("id")
+    return turn_result(anchor, reply_payload, reply_id, txn_id, replayed=True, commitment_id=commitment_id)
+
+
+def handle_turn(user_id, text, turn_key=None):
     text = (text or "").strip()
     if not text:
-        return finish({"ok": False, "error": "empty"})
-    store(user_id, "user", text)
-    marks["store_ms"] = round((time.perf_counter() - started) * 1000)
+        return {"ok": False, "error": "empty", "retryable": False}
+    if turn_key is None:
+        turn_key = new_turn_key()
+    elif not valid_turn_key(turn_key):
+        return {"ok": False, "error": "invalid_key", "retryable": False}
 
-    if not check_quota(user_id):
-        store(user_id, "assistant", "本日の利用回数の上限に達しました。", {"type": "error", "code": "quota"})
-        return finish({"ok": False, "error": "quota"})
+    anchor = claim_turn(user_id, turn_key, text)
+    if anchor.get("error"):
+        return {"ok": False, "error": anchor["error"], "retryable": False}
+    if anchor["conflict"]:
+        return {
+            "ok": False,
+            "error": "conflict",
+            "retryable": False,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
+    if anchor["state"] == "done":
+        return replay_turn(user_id, anchor)
 
-    contents = load_history(user_id)
-    marks["history_ms"] = round((time.perf_counter() - started) * 1000 - marks["store_ms"])
+    if not ai.reserve_quota(user_id):
+        fail_turn(user_id, anchor["message_id"])
+        return {
+            "ok": False,
+            "error": "quota",
+            "retryable": False,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
 
-    model_started = time.perf_counter()
+    contents = turn_contents(user_id, anchor)
     try:
-        bump_quota(user_id)
         result = ai.generate(system_prompt(user_id), contents, tool_defs())
-    except ai.AIError as exc:
-        marks["model_ms"] = round((time.perf_counter() - model_started) * 1000)
-        store(user_id, "assistant", "AIに接続できませんでした。少し待ってからもう一度お試しください。", {"type": "error", "code": exc.code})
-        return finish({"ok": False, "error": exc.code})
-    marks["model_ms"] = round((time.perf_counter() - model_started) * 1000)
+    except ai.AIError:
+        fail_turn(user_id, anchor["message_id"])
+        return {
+            "ok": False,
+            "error": PROVIDER_ERROR,
+            "retryable": True,
+            "key": turn_key,
+            "user_message_id": anchor["message_id"],
+            "reply_message_id": None,
+        }
 
+    outcome = prepare_turn(user_id, text, anchor["created_at"].date(), result)
+    return finish_turn(user_id, anchor, outcome)
+
+
+def finish_turn(user_id, anchor, outcome):
+    message_id = anchor["message_id"]
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT payload FROM chat_message WHERE message_id = %s AND user_id = %s AND role = 'user' FOR UPDATE",
+            (message_id, user_id),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return {"ok": False, "error": "missing", "retryable": False, "key": anchor["key"]}
+        payload = message_payload(row)
+        if payload.get("state") == "done":
+            return replay_turn(user_id, dict(anchor, payload=payload))
+        txn_id = None
+        commitment_id = None
+        if outcome["kind"] == "save":
+            saved = save_in_cursor(cur, outcome["args"], user_id)
+            txn_id = saved["txn_id"]
+            body = "記録しました: " + describe(saved)
+            reply = {"type": "saved", "txn": saved}
+        elif outcome["kind"] == "commitment":
+            created = commitment_store.create_commitment(cur, user_id, outcome["spec"])
+            commitment = commitment_card(created)
+            commitment_id = commitment["id"]
+            body = "支払い予定を作成しました: " + commitment["title"] + " ¥" + contract_amount(commitment["amount"])
+            reply = {"type": "commitment", "commitment": commitment, "can_undo": True}
+        elif outcome["kind"] == "fact":
+            fact = outcome["fact"]
+            cur.execute(
+                "INSERT INTO memory_fact (user_id, topic, value) VALUES (%s, %s, %s) "
+                "ON DUPLICATE KEY UPDATE value = VALUES(value)",
+                (user_id, fact["topic"], fact["value"]),
+            )
+            body = "覚えました: " + fact["label"] + " = " + fact["value"]
+            reply = {"type": "text"}
+        else:
+            body = outcome["body"]
+            reply = outcome["payload"]
+        reply_id = insert_reply(cur, user_id, body, reply)
+        payload["state"] = "done"
+        payload["reply_id"] = reply_id
+        cur.execute(
+            "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
+            (json.dumps(payload, ensure_ascii=False), message_id, user_id),
+        )
+    return turn_result(anchor, reply, reply_id, txn_id, commitment_id=commitment_id)
+
+
+def prepare_turn(user_id, text, turn_day, result):
     if not result["calls"]:
-        body = result["text"] or "うまく理解できませんでした。もう一度お試しください。"
-        store(user_id, "assistant", body, {"type": "text"})
-        return finish({"ok": True, "type": "text"})
-
+        return {"kind": "reply", "body": result["text"] or INVALID_BODY, "payload": {"type": "text"}}
     call = result["calls"][0]
     name = call.get("name")
     args = call.get("args") or {}
-
+    if name in ("record_expense", "record_income"):
+        return prepare_record(text, turn_day, name, args)
+    if name in toolbox.CREATION_TOOLS:
+        return prepare_creation(text, name, args)
     try:
         normalized = toolbox.validate(name, args)
-    except toolbox.ToolError as exc:
-        store(user_id, "assistant", "うまく理解できませんでした。金額と日付をもう一度教えてください。", {"type": "error", "code": "invalid", "detail": str(exc)})
-        return finish({"ok": False, "error": "invalid"})
-
-    if name == "ask_user":
-        return finish(ask_question(user_id, normalized))
-
-    if name in toolbox.CREATION_TOOLS:
-        return finish(propose_creation(user_id, name, args, normalized))
-
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
     if name == "list_commitments":
-        return finish(answer_commitments(user_id, normalized))
-
+        return {"kind": "reply", "body": commitments_body(user_id, normalized["status"]), "payload": {"type": "text"}}
     if name == "mark_paid":
-        return finish(propose_payment(user_id, normalized))
-
+        payload, body, error = payment_message(user_id, normalized)
+        if error:
+            return {"kind": "reply", "body": body, "payload": {"type": "error", "code": error}}
+        return {"kind": "reply", "body": body, "payload": payload}
     if name == "query_money":
         data = toolbox.execute("query_money", normalized, user_id)
-        body = format_answer(data)
-        store(user_id, "assistant", body, {"type": "answer", "data": data})
-        return finish({"ok": True, "type": "answer"})
-
-    return finish(settle_record(user_id, name, args, normalized, text))
-
-
-def settle_record(user_id, name, args, normalized, text):
-    reason = toolbox.needs_confirmation(name, normalized, text)
-    if reason == "date_inferred" and normalized["txn_date"] == date.today():
-        reason = None
-    if reason:
-        preview = {
-            "kind": normalized["kind"],
-            "amount": normalized["amount"],
-            "date": normalized["txn_date"].isoformat(),
-            "source": normalized["source"],
-            "category": normalized["category"]["category_name"],
-            "date_label": toolbox.jp_date(normalized["txn_date"]),
-            "date_short": "{}/{}".format(normalized["txn_date"].month, normalized["txn_date"].day),
-            "is_today": normalized["txn_date"] == toolbox.today_jst(),
-            "reason": reason,
+        return {"kind": "reply", "body": format_answer(data), "payload": {"type": "answer", "data": data}}
+    if name == "save_fact":
+        return {"kind": "fact", "fact": normalized}
+    if name == "search_history":
+        data = toolbox.execute("search_history", normalized, user_id)
+        return {"kind": "reply", "body": format_history(data), "payload": {"type": "text"}}
+    if name == "ask_user":
+        return {
+            "kind": "reply",
+            "body": normalized["question"],
+            "payload": {
+                "type": "question",
+                "question": normalized["question"],
+                "yes": normalized["yes"],
+                "no": normalized["no"],
+                "answer": None,
+            },
         }
-        body = "この内容で記録しますか？"
-        store(
-            user_id,
-            "assistant",
-            body,
-            {"type": "proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"},
-        )
-        return {"ok": True, "type": "proposal"}
-
-    saved = toolbox.execute(name, normalized, user_id)
-    body = "記録しました: " + describe(saved)
-    store(user_id, "assistant", body, {"type": "saved", "txn": saved})
-    return {"ok": True, "type": "saved", "txn": saved}
+    return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
 
 
-def ask_question(user_id, normalized):
-    question = normalized["question"]
-    store(
-        user_id,
-        "assistant",
-        question,
-        {
-            "type": "question",
-            "question": question,
-            "yes": normalized["yes"],
-            "no": normalized["no"],
-            "answer": None,
-        },
+def commitment_spec(normalized):
+    return {
+        "kind": normalized["kind"],
+        "title": normalized["title"],
+        "amount": normalized["amount"],
+        "total_amount": normalized["total_amount"],
+        "months": normalized["months"],
+        "due_day": normalized["due_day"],
+        "start_date": normalized["start_date"],
+        "category_id": normalized["category"]["category_id"],
+        "category_name": normalized["category"]["category_name"],
+    }
+
+
+def commitment_card(created):
+    return {
+        "id": created["id"],
+        "title": created["title"],
+        "kind": created["kind"],
+        "amount": created["total_amount"] if created["kind"] == "installment" else created["amount"],
+        "months": created["months"],
+        "next_due_date": created["next_due_date"].isoformat(),
+        "next_due_date_label": created["next_due_date_label"],
+        "category_name": created["category_name"],
+        "schedule_label": schedule_label(created["kind"], created["due_day"], created["months"]),
+    }
+
+
+def missing_creation_question(name, args):
+    required = set(toolbox.DECL_BY_NAME[name]["parameters"]["required"])
+    for field, question in CREATION_MISSING_QUESTION:
+        if field not in required:
+            continue
+        value = args.get(field)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return question
+    return None
+
+
+def prepare_creation(text, name, args):
+    if not isinstance(args, dict):
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    properties = toolbox.DECL_BY_NAME[name]["parameters"]["properties"]
+    if any(key not in properties for key in args):
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    amount_field = "total_amount" if name == "create_installment" else "amount"
+    error = toolbox.record_amount_error(args.get(amount_field), text)
+    if error == "amount_missing":
+        return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}
+    if error:
+        return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+    question = missing_creation_question(name, args)
+    if question:
+        return {"kind": "reply", "body": question, "payload": {"type": "text"}}
+    try:
+        normalized = toolbox.validate(name, args)
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": COMMITMENT_INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    return {"kind": "commitment", "spec": commitment_spec(normalized)}
+
+
+def prepare_record(text, turn_day, name, args):
+    error = toolbox.record_amount_error(args.get("amount"), text)
+    if error == "amount_missing":
+        return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}
+    if error:
+        return {"kind": "reply", "body": AMOUNT_WRONG_BODY, "payload": {"type": "error", "code": error}}
+    day = toolbox.resolve_record_date(text, args.get("date"), turn_day)
+    if day is None:
+        return {"kind": "reply", "body": DATE_WRONG_BODY, "payload": {"type": "error", "code": "date_invalid"}}
+    try:
+        normalized = toolbox.validate(name, dict(args, date=day.isoformat()))
+    except toolbox.ToolError:
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
+    return {"kind": "save", "args": normalized}
+
+
+def creation_message(name, args, normalized):
+    effective_start, first_due = commitment_store.new_schedule_dates(
+        normalized["start_date"], normalized["due_day"], commitment_store.today_jst()
     )
-    return {"ok": True, "type": "question"}
-
-
-def propose_creation(user_id, name, args, normalized):
-    first_due = commitment_store.first_due_date(normalized["start_date"], normalized["due_day"])
     total = normalized["total_amount"] if normalized["kind"] == "installment" else normalized["amount"]
     preview = {
         "kind": normalized["kind"],
@@ -248,51 +516,49 @@ def propose_creation(user_id, name, args, normalized):
         "amount": total,
         "months": normalized["months"],
         "due_day": normalized["due_day"],
-        "start_date": normalized["start_date"].isoformat(),
+        "start_date": effective_start.isoformat(),
         "first_due_date": first_due.isoformat(),
-        "first_due_date_label": toolbox.jp_date(first_due),
+        "first_due_date_label": jp_date(first_due),
         "schedule_label": schedule_label(normalized["kind"], normalized["due_day"], normalized["months"]),
         "category": normalized["category"]["category_name"],
     }
-    store(
-        user_id,
-        "assistant",
-        "この内容で支払い予定を作りますか？",
-        {"type": "commitment_proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"},
-    )
+    payload = {"type": "commitment_proposal", "tool": name, "raw_args": args, "preview": preview, "status": "pending"}
+    return "この内容で支払い予定を作りますか？", payload
+
+
+def propose_creation(user_id, name, args, normalized):
+    body, payload = creation_message(name, args, normalized)
+    store(user_id, "assistant", body, payload)
     return {"ok": True, "type": "proposal"}
 
 
-def answer_commitments(user_id, normalized):
-    status = normalized["status"]
+def commitments_body(user_id, status):
     rows = commitment_store.list_commitments(user_id, status)
     if not rows:
-        body = "支払い予定はありません。" if status == "active" else "該当する支払い予定はありません。"
-    else:
-        lines = []
-        for row in rows:
-            line = "・#{} {} ¥{:,} 期日{}".format(
-                row["id"], row["title"], row["next_amount"], row["next_due_date"].isoformat()
-            )
-            if row["months"] is not None:
-                line += "（{}/{}回）".format(row["paid_count"], row["months"])
-            lines.append(line)
-        body = "\n".join(lines)
-    store(user_id, "assistant", body, {"type": "text"})
+        return "支払い予定はありません。" if status == "active" else "該当する支払い予定はありません。"
+    lines = []
+    for row in rows:
+        line = "・#{} {} ¥{:,} 期日{}".format(
+            row["id"], row["title"], row["next_amount"], row["next_due_date"].isoformat()
+        )
+        if row["months"] is not None:
+            line += "（{}/{}回）".format(row["paid_count"], row["months"])
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def answer_commitments(user_id, normalized):
+    store(user_id, "assistant", commitments_body(user_id, normalized["status"]), {"type": "text"})
     return {"ok": True, "type": "text"}
 
 
-def propose_payment(user_id, normalized):
+def payment_message(user_id, normalized):
     commitment_id = normalized["commitment_id"]
     row = commitment_store.get_commitment(user_id, commitment_id)
     if row is None:
-        body = "その支払い予定は見つかりませんでした。支払い予定から選んでください。"
-        store(user_id, "assistant", body, {"type": "error", "code": "not_found"})
-        return {"ok": False, "error": "not_found"}
+        return None, "その支払い予定は見つかりませんでした。支払い予定から選んでください。", "not_found"
     if row["status"] != "active":
-        body = "この支払い予定は完了しています。"
-        store(user_id, "assistant", body, {"type": "error", "code": "not_active"})
-        return {"ok": False, "error": "not_active"}
+        return None, "この支払い予定は完了しています。", "not_active"
     today = toolbox.today_jst()
     preview = {
         "title": row["title"],
@@ -301,7 +567,7 @@ def propose_payment(user_id, normalized):
         "due_date_label": row["next_due_date_label"],
         "category": row["category_name"],
         "date": today.isoformat(),
-        "date_label": toolbox.jp_date(today),
+        "date_label": jp_date(today),
     }
     payload = {
         "type": "commitment_payment",
@@ -311,7 +577,15 @@ def propose_payment(user_id, normalized):
         "expected_last_txn_id": commitment_store.latest_txn_id(user_id, commitment_id),
         "preview": preview,
     }
-    store(user_id, "assistant", "この支払いを記録しますか？", payload)
+    return payload, "この支払いを記録しますか？", None
+
+
+def propose_payment(user_id, normalized):
+    payload, body, error = payment_message(user_id, normalized)
+    if error:
+        store(user_id, "assistant", body, {"type": "error", "code": error})
+        return {"ok": False, "error": error}
+    store(user_id, "assistant", body, payload)
     return {"ok": True, "type": "proposal"}
 
 
@@ -331,27 +605,7 @@ def confirm(user_id, message_id, overrides):
             return confirm_payment(cur, user_id, message_id, payload)
         if payload.get("type") == "commitment_proposal":
             return confirm_creation(cur, user_id, message_id, payload)
-        if payload.get("type") != "proposal":
-            return None
-        raw_args = dict(payload.get("raw_args") or {})
-        for key, value in (overrides or {}).items():
-            if value and str(value).strip():
-                raw_args[key] = str(value).strip()
-        try:
-            normalized = toolbox.validate(payload["tool"], raw_args)
-        except toolbox.ToolError:
-            cur.execute(
-                "UPDATE chat_message SET payload = %s WHERE message_id = %s AND user_id = %s",
-                (json.dumps({"type": "error", "code": "invalid"}, ensure_ascii=False), message_id, user_id),
-            )
-            return None
-        saved = save_in_cursor(cur, normalized, user_id)
-        body = "記録しました: " + describe(saved)
-        cur.execute(
-            "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
-            (body, json.dumps({"type": "saved", "txn": saved}, ensure_ascii=False), message_id, user_id),
-        )
-    return saved
+    return None
 
 
 def update_message(cur, user_id, message_id, body, payload):
@@ -363,7 +617,24 @@ def update_message(cur, user_id, message_id, body, payload):
         raise commitment_store.CommitmentError("proposal update failed")
 
 
+def parse_expected_first_due(preview):
+    if not isinstance(preview, dict):
+        return None
+    raw_due = preview.get("first_due_date")
+    if not isinstance(raw_due, str) or not toolbox.ISO_DAY.fullmatch(raw_due):
+        return None
+    try:
+        return date.fromisoformat(raw_due)
+    except ValueError:
+        return None
+
+
 def confirm_creation(cur, user_id, message_id, payload):
+    preview = payload.get("preview")
+    expected_first_due = parse_expected_first_due(preview)
+    if expected_first_due is None:
+        update_message(cur, user_id, message_id, STALE_DATE_BODY, {"type": "error", "code": "stale"})
+        return None
     try:
         normalized = toolbox.validate(payload["tool"], dict(payload.get("raw_args") or {}))
     except toolbox.ToolError as exc:
@@ -375,42 +646,35 @@ def confirm_creation(cur, user_id, message_id, payload):
             {"type": "error", "code": "invalid", "detail": str(exc)},
         )
         return None
-    spec = {
-        "kind": normalized["kind"],
-        "title": normalized["title"],
-        "amount": normalized["amount"],
-        "total_amount": normalized["total_amount"],
-        "months": normalized["months"],
-        "due_day": normalized["due_day"],
-        "start_date": normalized["start_date"],
-        "category_id": normalized["category"]["category_id"],
-        "category_name": normalized["category"]["category_name"],
-    }
+    if preview.get("category") != normalized["category"]["category_name"]:
+        update_message(cur, user_id, message_id, STALE_CATEGORY_BODY, {"type": "error", "code": "stale"})
+        return None
+    spec = commitment_spec(normalized)
     try:
-        created = commitment_store.create_commitment(cur, user_id, spec)
+        created = commitment_store.create_commitment(
+            cur, user_id, spec, expected_first_due=expected_first_due
+        )
     except commitment_store.CommitmentError as exc:
+        if str(exc) == "first due date changed":
+            update_message(cur, user_id, message_id, STALE_DATE_BODY, {"type": "error", "code": "stale"})
+            return None
         update_message(
             cur,
             user_id,
             message_id,
-            "支払い予定を作成できませんでした。内容をもう一度教えてください。",
+            COMMITMENT_INVALID_BODY,
             {"type": "error", "code": "invalid", "detail": str(exc)},
         )
         return None
-    commitment = {
-        "id": created["id"],
-        "title": created["title"],
-        "kind": created["kind"],
-        "amount": created["total_amount"] if created["kind"] == "installment" else created["amount"],
-        "months": created["months"],
-        "next_due_date": created["next_due_date"].isoformat(),
-        "next_due_date_label": created["next_due_date_label"],
-        "category_name": created["category_name"],
-        "schedule_label": schedule_label(created["kind"], created["due_day"], created["months"]),
-    }
+    commitment = commitment_card(created)
     body = "支払い予定を作成しました: " + commitment["title"] + " ¥" + contract_amount(commitment["amount"])
     update_message(cur, user_id, message_id, body, {"type": "commitment", "commitment": commitment})
     return commitment
+
+
+def undo_creation(user_id, message_id):
+    with db.cursor(commit=True) as cur:
+        return commitment_store.undo_creation(cur, user_id, message_id)
 
 
 def confirm_payment(cur, user_id, message_id, payload):
@@ -457,7 +721,7 @@ def save_in_cursor(cur, args, user_id):
         "kind": args["kind"],
         "amount": args["amount"],
         "date": args["txn_date"].isoformat(),
-        "date_label": toolbox.jp_date(args["txn_date"]),
+        "date_label": jp_date(args["txn_date"]),
         "source": args["source"],
         "category": args["category"]["category_name"],
     }
@@ -548,6 +812,22 @@ def contract_amount(value):
         return "{:,}".format(int(value))
     except (TypeError, ValueError):
         return str(value)
+
+
+def format_history(data):
+    lines = []
+    for item in data["transactions"][:5]:
+        sign = "+" if item["kind"] == "income" else "−"
+        lines.append(
+            "・" + item["date"] + " " + (item["source"] or "内容未入力") + " " + sign + "¥" + contract_amount(item["amount"])
+        )
+    for item in data["messages"][:5]:
+        text = item["body"].strip()
+        if text:
+            lines.append("・" + item["at"] + " 「" + text[:40] + "」")
+    if not lines:
+        return "「" + data["keyword"] + "」の記録は見つかりませんでした。"
+    return "「" + data["keyword"] + "」の記録:\n" + "\n".join(lines)
 
 
 def format_answer(data):

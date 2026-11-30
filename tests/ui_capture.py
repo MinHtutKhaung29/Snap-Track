@@ -95,17 +95,13 @@ def main():
 
         send(page, "先週の金曜 ランチ 1200円")
         page.wait_for_timeout(800)
-        shot(page, "05_proposal.png")
-        step("inferred date asks first", "この内容で記録しますか" in page.content() and "保存する" in page.content())
-
-        if page.locator("text=保存する").count():
-            page.locator("text=保存する").first.click()
-            page.wait_for_load_state("networkidle", timeout=60000)
-            page.wait_for_timeout(600)
-            shot(page, "06_confirmed.png")
-            step("confirm writes the row", page.content().count("記録しました") >= 1)
-        else:
-            step("confirm writes the row", False, "no save button")
+        shot(page, "05_inferred_saved.png")
+        body = page.content()
+        step("inferred date saves right away", "記録しました" in body and "1,200" in body)
+        step(
+            "no confirm card is offered",
+            "この内容で記録しますか" not in body and 'action="/chat/confirm/' not in body,
+        )
 
         send(page, "今月の食費いくら?")
         page.wait_for_timeout(800)

@@ -24,7 +24,7 @@ You talk to it like a person. 「今日 ランチ 850円」 → it files 850 und
 
 ### Definition of done
 
-A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees a **confirm card with the resolved date** (correct behaviour — see §2), undoes one entry, photographs three receipts and clears all three cards in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
+A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees it **filed at once with the resolved date** (see §2), undoes one entry, photographs three receipts and clears all three cards in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
 
 ---
 
@@ -34,14 +34,16 @@ A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and se
 
 | Input | Server check before any write |
 |---|---|
-| Chat, amount and a date token present in the text | the digits must appear literally in the normalised user message, and a date token must match (`今日`, `昨日`, `YYYY-MM-DD`, `M月D日`, `M/D`) → **auto-commit** + undo card |
-| Chat, amount present but no date token, or a relative date (`先週`, `来月`) | **confirm card** with the resolved date |
-| Chat, amount absent | ask a short question. Never default |
+| Chat, amount and an explicit date token in the text | the digits must appear in the normalised user message, and the token must resolve (`今日`, `昨日`, `おととい`, `YYYY-MM-DD`, `M月D日`, `M/D`) → **auto-commit** + undo card |
+| Chat, amount present, date missing or inferred (`先週`, or a model-supplied date) | **auto-commit** with the resolved date — the previous Monday–Sunday for `先週`, otherwise the turn day — + undo card. No confirm card |
+| Chat, amount absent, or a number that is not in the message | ask a short question, or explain that nothing was saved. Never default |
+| Chat, the only date cue points forward (`来月`) | no record, one short explanation |
+| Chat, bill or installment with a literal amount (or installment total) and schedule details | amount or installment total must appear in the normalised message, and the schedule must pass server validation (first due floored at JST today, rent mapped to その他) → **auto-commit** schedule (no ledger row) + 24 h creation undo card; ask one short question if a required schedule value is missing |
 | Photo | **swipe card**, always. The chat model never receives images |
 
-Mechanics: the message is NFKC-normalised and its digits extracted; the proposed amount must be present in that digit string, otherwise the tool call is rejected and re-asked once. This is a string check, not a model self-report — that is the whole point.
+Mechanics: the message is NFKC-normalised and its digits extracted; the proposed amount must appear as a whole token in that digit string, otherwise the tool call is rejected and re-asked once. This is a string check, not a model self-report — that is the whole point.
 
-Three nets on top: every save is undoable for 24 h (`deleted_at`), every row records `source_kind`, and the confirm endpoint locks the pending row (`SELECT … FOR UPDATE`) so a double-tap cannot write twice.
+Three nets on top: every save is undoable for 24 h (`deleted_at` for transactions, status `canceled` for unpaid auto-created commitments), every ledger row records `source_kind`, and every send carries a turn key, so a retried or replayed send returns its first result instead of writing a second row (`SELECT … FOR UPDATE` on the turn anchor). Ordinary expense and income records and commitment creation save at once with a 24 h undo; only receipt review still asks.
 
 ---
 
