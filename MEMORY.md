@@ -35,3 +35,4 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - Handoff claim "commitment cards never show a clock time" is wrong: `_commitment_msg.html` renders `show_time` and `app/chat/routes.py` passes it. Re-check before spending a session on it.
 - `docs/status-2026-11-28.md` lists everything still unbuilt: P5 hardening, the 年末年始 documents, P6 demo. (`search_history` and `save_fact` are now built, and `query_money` still ignores `keyword`/`group_by`.)
 - P4 is committed on `feat/p4-facts-and-history` (f5665fc); M5 is stacked on it at `feat/m5-chat-only` (tip 45e9f6c plus the notebook commit). Neither is pushed; the owner decides the PR order. PR #5 (`fix/setup-and-test-waits`) still waits for the owner.
+- `docs/status-2026-11-28.md` lists everything still unbuilt: `search_history`, `save_fact`, P5 hardening, the 年末年始 documents, P6 demo.
