@@ -280,3 +280,8 @@
   - No branch was deleted, rewritten or force-updated, and the working tree was clean before and after the switch.
   - Check run on this machine: `test_gate` 72/72, exit 0.
 - **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-30 — P6 merged to main; question cards are text only
+- **What:** PR #8 merged into `main` (`e291cc9`, merge commit `80ab2c7`) with the owner's admin-merge call. Question cards keep the text and the hint 「チャットで答えてください。」 but no buttons, swipe or `ask.js`. The report is rebuilt at `documents/_extract/report_20261130/report.html`.
+- **Why:** `main` needs one approving review and the owner is the only reviewer; the owner chose the admin merge after the Tier-2 pass. Tappable answers would break the chat-only rule.
+- **Files:** `app/chat/templates/_ask.html`, `app/chat/templates/chat.html`, `tests/test_chat_chrome.py`, `MEMORY.md`, `DECISIONS.md`
