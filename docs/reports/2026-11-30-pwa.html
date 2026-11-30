@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snap &amp; Track — Phone Install Readiness, 2026-11-30</title>
+<style>
+  :root {
+    --ink: #17222b;
+    --muted: #5d6d78;
+    --line: #d9e0e5;
+    --page: #ffffff;
+    --soft: #f4f7f8;
+    --good: #2f6b47;
+    --goodbg: #edf6f0;
+    --warn: #8a5510;
+    --warnbg: #fdf4e6;
+    --bad: #8c2f2f;
+    --badbg: #fbeeee;
+    --accent: #4f7075;
+  }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .page { max-width: 780px; margin: 0 auto; padding: 32px 20px 72px; }
+  header.top { border-bottom: 3px solid var(--accent); padding-bottom: 16px; margin-bottom: 28px; }
+  .kicker { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 0 0 6px; }
+  h1 { font-size: 26px; line-height: 1.35; margin: 0 0 10px; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0; }
+  h2 { font-size: 20px; margin: 40px 0 12px; padding-left: 10px; border-left: 4px solid var(--accent); }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 0 0 14px; }
+  ul, ol { margin: 0 0 16px; padding-left: 22px; }
+  li { margin: 0 0 8px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13.5px;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 1px 5px;
+    white-space: nowrap;
+  }
+  .verdict { background: var(--goodbg); border: 1px solid #c6e0d0; border-left: 5px solid var(--good); border-radius: 6px; padding: 16px 18px; margin: 0 0 8px; }
+  .verdict strong { color: var(--good); }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px; margin: 0 0 16px; background: var(--soft); }
+  .card h3 { margin-top: 0; }
+  .good { color: var(--good); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 18px; font-size: 15px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { background: var(--soft); font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--line); }
+  td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+  .step { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin: 0 0 14px; }
+  .step .headline { margin: 0 0 10px; }
+  .step .num {
+    display: inline-block; min-width: 26px; height: 26px; line-height: 26px; text-align: center;
+    border-radius: 13px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; margin-right: 8px;
+  }
+  .step .title { font-weight: 700; font-size: 17px; vertical-align: middle; }
+  .step .tag {
+    display: inline-block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 10px; padding: 1px 8px;
+    margin-left: 8px; vertical-align: middle;
+  }
+  .note { border-left: 4px solid var(--warn); background: var(--warnbg); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 0 0 16px; }
+  .stop { border-left: 4px solid var(--bad); background: var(--badbg); padding: 12px 16px; border-radius: 0 6px 6px 0; margin: 0 0 16px; }
+  footer.end { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+  @media (max-width: 480px) {
+    body { font-size: 15.5px; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 18px; }
+    .page { padding: 24px 14px 56px; }
+    table { font-size: 14px; }
+    code { white-space: normal; word-break: break-all; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <p class="kicker">Snap &amp; Track &middot; readiness report</p>
+  <h1>Making it feel like an app without an app store</h1>
+  <p class="sub">Checked on 30 November 2026 against base commit <code>b48d068</code>. This page has no scripts and loads nothing from the internet.</p>
+</header>
+
+<div class="verdict">
+  <p><strong>Short answer:</strong> the screens are already built for a phone. What is missing is the small set of files that tell the phone "this is an app, give it an icon". That is an afternoon of quiet work, not a rebuild. The one thing to avoid is adding an offline background worker too early, because it can quietly serve an old, stale page to a money screen.</p>
+</div>
+
+<h2>1. What was checked</h2>
+<p>I read the shared page shell, the style files, and the list of static files, looking for two things: clues that the layout already knows about phones, and the files a phone needs before it will offer "Add to Home Screen".</p>
+<table>
+  <thead>
+    <tr><th>Area</th><th>What I looked at</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Page shell</td><td class="mono">app/shared/templates/base.html</td></tr>
+    <tr><td>Styles</td><td class="mono">app/static/base.css, chat.css, receipts.css, commitments.css</td></tr>
+    <tr><td>Static files on disk</td><td class="mono">app/static/</td></tr>
+    <tr><td>Install files</td><td>searched the whole project for a web manifest, a service worker, and an iPhone icon</td></tr>
+    <tr><td>Freshness headers</td><td>searched the server code for cache rules and logout clearing</td></tr>
+  </tbody>
+</table>
+
+<h2>2. What is already phone-ready</h2>
+<p>This is the good news, and it is not small. The page already behaves the way a phone app is expected to behave.</p>
+
+<table>
+  <thead>
+    <tr><th>It already does this</th><th>Where</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Fills the whole screen, including the notch area, and shrinks when the keyboard opens</td>
+      <td class="mono">app/shared/templates/base.html:5</td>
+    </tr>
+    <tr>
+      <td>Sends a matching colour to the phone's status bar, in both light and dark mode</td>
+      <td class="mono">app/shared/templates/base.html:6-7</td>
+    </tr>
+    <tr>
+      <td>Stops the rubber-band bounce and the grey tap flash</td>
+      <td class="mono">app/static/base.css:4-5</td>
+    </tr>
+    <tr>
+      <td>Keeps the message box above the home bar at the bottom of the screen</td>
+      <td class="mono">app/static/chat.css:56</td>
+    </tr>
+    <tr>
+      <td>Keeps the footer clear of the home bar</td>
+      <td class="mono">app/static/base.css:32</td>
+    </tr>
+    <tr>
+      <td>Already runs as one page with a menu drawer, so nothing depends on a browser back button or a pop-up window</td>
+      <td class="mono">base.html shell and side menu</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In plain terms: open it on a phone today and it looks like an app. The frame is right. Only the badge and the door handle are missing.</p>
+
+<h2>3. What is missing</h2>
+<table>
+  <thead>
+    <tr><th>Missing piece</th><th>Why it matters</th><th>Found?</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>A web manifest file</td>
+      <td>Tells the phone the app's name, its start page, and that it should open full screen</td>
+      <td class="bad">missing</td>
+    </tr>
+    <tr>
+      <td>A large icon, 192 pixels</td>
+      <td>Used on the home screen and in some menus</td>
+      <td class="bad">missing</td>
+    </tr>
+    <tr>
+      <td>A large icon, 512 pixels</td>
+      <td>Required by Chrome before it offers the install prompt</td>
+      <td class="bad">missing</td>
+    </tr>
+    <tr>
+      <td>An iPhone icon, 180 pixels</td>
+      <td>iPhone does not read the manifest icon; it wants its own file</td>
+      <td class="bad">missing</td>
+    </tr>
+    <tr>
+      <td>A service worker file</td>
+      <td>Not needed to install. Only needed later, for a real offline page</td>
+      <td class="bad">missing, and that is fine for now</td>
+    </tr>
+    <tr>
+      <td>Version tags on the style and script links</td>
+      <td>Without them an installed icon can keep old styles after a change</td>
+      <td class="bad">missing</td>
+    </tr>
+    <tr>
+      <td>No caching rules on logged-in pages</td>
+      <td>A phone could keep a private page after logout</td>
+      <td class="bad">missing</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>There is only one small icon today, drawn inside the page head as a picture, at <code>app/shared/templates/base.html:9</code>. A phone home screen cannot use that one.</p>
+
+<h2>4. The Chrome rule changed</h2>
+<div class="card">
+  <h3>You no longer need a service worker just to get the icon</h3>
+  <p>For a long time the advice was: to install a web page like an app, you need an offline worker. Chrome dropped that requirement on phones from version 108 onward. Now it asks for four things only:</p>
+  <ol>
+    <li>The page is served over HTTPS.</li>
+    <li>A manifest that gives the app a name and a start page.</li>
+    <li>A 192 pixel icon and a 512 pixel icon.</li>
+    <li>The manifest says to open full screen.</li>
+  </ol>
+  <p class="good">This is the single most useful fact in this report.</p>
+  <p>It means we can get the app icon, the full-screen window, and the proper name with files that never touch a single money request. For an app that saves real money, adding a background worker is the risky part, and we can simply not do it yet.</p>
+</div>
+
+<h2>5. The iPhone rules are different</h2>
+<ul>
+  <li><strong>Full screen works from iPhone software 16.4 onward</strong>, and it reads the "open full screen" line from the manifest, so one manifest serves both phones.</li>
+  <li><strong>Do not add the old Apple full-screen tag.</strong> It ignores the start page and can drop the user on the wrong address.</li>
+  <li><strong>Keep its own 180 pixel icon.</strong> iPhone prefers that file and ignores the manifest icons.</li>
+  <li><strong>There is no install button.</strong> The user taps Share, then "Add to Home Screen". All we can do is make the result good.</li>
+  <li><strong>Login is separate.</strong> The installed icon keeps its own storage, so the user signs in once more inside it. That is normal, not a bug, but worth telling people.</li>
+  <li><strong>No automatic splash screen.</strong> Without extra splash files it opens on plain white. Skipping that for now is the right call.</li>
+</ul>
+
+<h2>6. The tunnel trap</h2>
+<div class="note">
+  <p><strong>A free quick link is fine for a test, never for a keeper.</strong></p>
+  <p>A throwaway tunnel link such as <code>trycloudflare.com</code> changes its address every time it restarts. Three things break at once when it does:</p>
+  <ul>
+    <li>The installed icon still points at the old address, so it opens a dead page.</li>
+    <li>The login cookie belongs to that exact address, so the user is signed out.</li>
+    <li>Nothing tells the user why. It just looks broken.</li>
+  </ul>
+  <p>So: use a quick link to see whether the icon and the full-screen window look right, then move to a stable name before anyone depends on it &mdash; a named tunnel or your own domain, one address that does not change.</p>
+</div>
+
+<h2>7. Suggested three steps</h2>
+
+<div class="step">
+  <p class="headline"><span class="num">1</span><span class="title">Make it installable</span><span class="tag">small, safe</span></p>
+  <ul>
+    <li>Add <code>app/static/manifest.webmanifest</code> with the name, short name, start page <code>/</code>, scope <code>/</code>, full-screen display, and the two colours.</li>
+    <li>Add three icons: 192, 512, and the 180 pixel iPhone one.</li>
+    <li>Add four lines to the head of <code>base.html</code>: the manifest link, a short description, the iPhone icon, and the iPhone status bar style.</li>
+    <li>Serve it over HTTPS at a stable address, then Add to Home Screen and look at it.</li>
+  </ul>
+  <p class="good">No money code touched. No worker. This step alone gives the owner the icon.</p>
+</div>
+
+<div class="step">
+  <p class="headline"><span class="num">2</span><span class="title">Keep it fresh after a change</span><span class="tag">small, safe</span></p>
+  <ul>
+    <li>Put a version tag on the style and script links, so an installed icon cannot stay stuck on old looks.</li>
+    <li>Tell the browser not to store logged-in pages.</li>
+    <li>Clear site data when the user logs out.</li>
+  </ul>
+  <p>This is the step that prevents "I changed it but the phone still shows the old thing" and "a private page is still on the phone after logout".</p>
+</div>
+
+<div class="step">
+  <p class="headline"><span class="num">3</span><span class="title">Later, an honest offline page</span><span class="tag">do this last</span></p>
+  <ul>
+    <li>One small worker whose only job is: when the phone is offline, show a plain page that says so.</li>
+    <li>Never store the chat, the photos, the undo, or the save screens.</li>
+  </ul>
+  <p>Only worth doing once steps 1 and 2 have been running on a real phone for a while.</p>
+</div>
+
+<h2>8. Why an early worker is a real risk</h2>
+<div class="stop">
+  <p>A service worker sits between the phone and the server and can answer from an old saved copy. On a page that moves money, that is not a small annoyance:</p>
+</div>
+<ul>
+  <li><strong>Stale safety token.</strong> The saved page carries an old form token. The save is refused, and in full-screen mode there is no reload button to recover with.</li>
+  <li><strong>Double save.</strong> A replay of the same save request can record the same payment twice.</li>
+  <li><strong>Broken photo upload.</strong> A receipt photo is a large upload that redirects. A worker that caches can cut that off halfway.</li>
+  <li><strong>Old styles and scripts after a deploy.</strong> The user sees old code against a new server, and the mismatch surfaces as a confusing error.</li>
+</ul>
+<p>The safe order is therefore fixed: icons first, freshness second, offline last and small. Nothing in steps 1 and 2 can break a save. Step 3 can, which is exactly why it waits.</p>
+
+<h2>What I would tell the owner in one breath</h2>
+<div class="card">
+  <p>The app already looks right on a phone. The missing part is three icon files and a small manifest, which is a safe afternoon. Do that, try the install from a temporary link, then move to a fixed address before relying on it. Do not let anyone add the offline worker yet &mdash; it is the only piece that can make a money screen show something out of date.</p>
+</div>
+
+<footer class="end">
+  <p>Report written 30 November 2026 from the plan note <code>docs/plans/2026-11-30-pwa-app-like.md</code> and a direct read of the files named above. Every claim in sections 2 and 3 was checked against the code in this checkout. This page loads no fonts, images, or scripts from anywhere else.</p>
+</footer>
+
+</div>
+</body>
+</html>
