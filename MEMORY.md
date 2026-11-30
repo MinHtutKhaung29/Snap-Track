@@ -15,6 +15,9 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-11-25: Handoff claims re-checked, two chat bugs fixed: the greeting card now leaves on the first message, and reply bubbles carry a clock time without a reload.
 - 2026-11-26: **M4 review follow-up** — receipt date prints as `2026年11月25日（水）` like the chat card, and a long payee wraps instead of being cut off with `…`. The review also found the receipts journey asserting a class M4 deleted (`.swipe`), so that suite had been passing nothing; it is fixed and now 5/5.
 - 2026-11-28: **New machine, clean setup** — repo re-cloned to `C:\users\user\desktop\snapandtrack`. MySQL 8.4.9 unpacked from the no-install ZIP (no admin needed), data in `%USERPROFILE%\mysql-data`, started by hand on 127.0.0.1:3306. `.venv` built, `.env` written by `db/provision.py`, 8 tables and 9 categories applied twice cleanly, `/health` green on 8010. `requirements.txt` was missing `pillow`, `qrcode` and `playwright`, which is why the app would not even import here; all three are now listed. The AI is live again on a fresh key.
+- 2026-11-28: **P4 facts and history** — `save_fact` and `search_history` exist and are wired into the chat. A stated day is stored as a fact (`25日` → `25`), facts ride in every later prompt as `給料日: 25`, and a question like 「コンビニで何買ったっけ?」 searches the user's own messages plus their money. No confirm card, because no money is written. Detail in `docs/p4-facts-and-history.md`, visual report at `documents/_extract/p4-report/report.html`.
+- 2026-11-29: **M5 chat only** — every money message in chat saves at once: expenses, income, bills and installments. The confirm card is gone, every save carries a 24 h undo, a retry reuses one turn key and never writes twice, a new bill can no longer start in the past (初回 is floored at JST today), and 家賃 always files under その他 by a server rule. A reload now draws saved bill cards with their undo. Branch `feat/m5-chat-only`, report at `documents/_extract/report_20261129/report.html`.
+- 2026-11-30: **Laptop synced to M5** — this machine pulled everything and switched to `feat/m5-chat-only` (dff920f, up to date with GitHub). No install was needed: `.venv` already had `pillow`, `qrcode` and `playwright`. Check run here: `test_gate` 72/72.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -22,11 +25,14 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - `ui_image_forms` 11/11 live. `ui_instant` 8/8 on three runs in a row after its wait was fixed.
 - Journeys: `login` 2/2 · `chat` 12/12, evidence under `documents/_extract/verify/20261128T0656*-standalone`
 - Still unproven: `test_extract`'s photo set is synthetic, and `ui_receipts` plus the `receipts` journey cannot run at all — they want real photos in `documents/_extract/p005/real/`, which `.gitignore` keeps off GitHub.
+- P4 on 2026-11-28 (branch 8011, not 8010): `test_memory` 33/33 · `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 11/11 · `check_tool_choice` 6/6 on the real model.
+- M5 on 2026-11-29 (fresh server on 8012, commit 01838d8): `test_gate` 72/72 · `test_confirm` 93/93 · `test_commitments` 24/24 · `test_extract` 6/6 · `smoke_auth` 10/10 · `smoke_chat` 14/14 · `ui_instant` 8/8 live and 35/35 under a forced provider failure · `ui_image_forms` 11/11 · journey `chat` 12/12.
 
 ## Next Steps
 - PR #5 waits for the owner: `fix/setup-and-test-waits` → `main` (fresh-machine packages, the hung chat test, and this setup record).
 - Receipt photos: the owner should drop 2–3 real receipt images into `documents/_extract/p005/real/` (the 10 real receipts P0.5 needs anyway), then `ui_receipts` and the `receipts` journey become runnable.
-- Unmerged branch `feat/phone-rework`, 2 commits, no PR — decide keep or drop.
+- Unmerged branch `feat/phone-rework`, 3 commits (29a669e), pushed and now open as PR #7 — decide keep or drop.
 - Monthly summary surface (needs owner go-ahead on chat answer vs card).
 - Handoff claim "commitment cards never show a clock time" is wrong: `_commitment_msg.html` renders `show_time` and `app/chat/routes.py` passes it. Re-check before spending a session on it.
-- `docs/status-2026-11-28.md` lists everything still unbuilt: `search_history`, `save_fact`, P5 hardening, the 年末年始 documents, P6 demo.
+- `docs/status-2026-11-28.md` lists everything still unbuilt: P5 hardening, the 年末年始 documents, P6 demo. (`search_history` and `save_fact` are now built, and `query_money` still ignores `keyword`/`group_by`.)
+- PR #5 (`fix/setup-and-test-waits` → `main`) is merged. PR #6 (`feat/m5-chat-only`) waits next and carries P4 (`f5665fc`) plus all of M5: it has no conflicts and is blocked only by the one-review rule on `main`. PR #7 (`feat/phone-rework`) is also open. All of it lives on the remote now — nothing is waiting to be pushed from either laptop.

@@ -122,3 +122,44 @@
   - The fixtures for `test_extract` were regenerated with `tools/make_test_images.py` instead of copying them in from elsewhere, because that is the repo's own supported path.
   - The key now lives in the chat transcript as well as `.env`. `.env` is gitignored, but if that transcript is ever shared the key should be revoked and replaced.
 - **Files:** `.env` (gitignored), `MEMORY.md`, `DECISIONS.md`, `docs/status-2026-11-28.md`
+
+### 2026-11-28 — P4 facts and history, built while another agent held the tree
+- **What:** added `save_fact` and `search_history`, loaded saved facts into the system prompt, and proved both against the real model.
+- **Why:** the plan promised memory over months and nothing wrote `memory_fact`; `search_history` did not exist at all. Without them the assistant re-asks what it was already told.
+- **Decisions:**
+  - No `read_facts` tool. `docs/base-plan.md` §5 already puts up to 20 facts in every prompt, and `docs/implementation-plan.md` is the older list. A tool the model never needs is one more declaration to mis-call.
+  - `value` is capped at 64 characters, not the plan's 255, because `db/schema.py` defines `VARCHAR(64)`. Refusing at 64 is honest; letting MySQL truncate a remembered fact is not.
+  - Facts are stored under a closed topic list and day topics are normalised to 1–31, because P0.5 showed the model inventing `topic: 給料日`. The live run confirmed the need: the model sent `value: "25日"`, not `"25"`.
+  - `search_history` uses `INSTR(body, %s) > 0` instead of `LIKE`, so a keyword of `%` or `_` cannot become a wildcard and no escaping is needed.
+  - The first live screenshot showed the answer repeating the bot's own 「記録しました」 lines. The search now reads `role = 'user'` only, so history is what the person said and did, not the app's echo. This narrows the plan's literal "search `chat_message.body`" on purpose.
+  - Neither tool sits behind the confirm gate. The gate exists to stop a wrong amount reaching the ledger; remembering a salary day writes no money, so a second confirmation would be noise.
+  - Evidence was taken from a second server on port 8011, not 8010, because 8010 was serving the pre-change process while another agent used it. `tests/smoke_chat.py` gained both journeys (9 → 11 checks) so the gate covers them from now on.
+  - `tests/test_commitments.py` asserted the exact tool list; it now expects both new names, so the contract cannot drift silently.
+  - Nothing was committed: the checkout belongs to another agent's branch `fix/setup-and-test-waits` (PR #5), and the worktree-isolation path is refused while the tree is dirty. A patch backup sits in the system temp folder until the owner chooses own-branch versus fold-into-#5.
+- **Files:** `app/chat/tools.py`, `app/chat/service.py`, `tests/test_memory.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/capture_p4.py`, `tools/check_tool_choice.py`, `tools/make_p4_report.py`, `docs/p4-facts-and-history.md`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-29 — M5: chat only, every money record saves at once
+- **What:** removed the confirm card for expenses, income, bills and installments; added a 24 h undo for auto-created bills; gave every send a turn key so a retry returns the first result; floored a new schedule at JST today; mapped rent to その他 on the server; and made a reload draw saved bill cards with their undo.
+- **Why:** the owner works only through typed chat and does not want to be asked to save. The visual review also showed a dropped turn, a bill born already overdue, and rent drifting between categories.
+- **Decisions:**
+  - The amount gate stays even though the card goes. The card was the symptom; the literal-digit rule is what stops the model inventing an amount.
+  - A guessed or absent date saves immediately. The server resolves 今日/昨日/おととい/先週 and explicit forms; a future-only cue writes nothing and says so.
+  - A retry is the same send, not the same text. A 32-character turn key anchored on one user row makes a replay return the first card; two identical messages with different keys can still be two real purchases.
+  - The ledger row and its card commit in one transaction, inside `finish_turn`, with no database lock held across the provider call. A late failure cannot overwrite a committed result.
+  - A bill or installment also saves at once. The old confirm endpoint survives only for cards already pending; new creation never asks.
+  - A schedule's first due date is floored at JST today in `create_commitment` before INSERT, and a preview whose first due date no longer matches is rejected rather than silently changed.
+  - Rent maps to その他 on the server from the title (`家賃`/`賃料`, excluding guarantee and subsidy), because a prompt rule is not a guarantee. No tenth category was added; that remains an owner decision about the reporting model, not a fix for drift.
+  - A bill's undo is a separate CSRF route and only cancels an active, unpaid schedule with no live linked payment inside 24 h JST. It deliberately does not reuse the transaction undo.
+  - The first live capture after CMT-03 showed the model answering 「登録しました。開始日はいつからにしますか？」 without calling a tool. The prompt now says to default the start to today and never claim a save without a tool call; `smoke_chat` gained a live check for it (13 → 14).
+  - One `test_commitments` run failed once with a single error, then passed five consecutive runs. It was not reproducible, so it is recorded as a residual watchdog item rather than claimed fixed.
+- **Files:** `app/chat/service.py`, `app/chat/tools.py`, `app/chat/routes.py`, `app/commitments/store.py`, `app/chat/templates/chat.html`, `app/chat/templates/_msg.html`, `app/commitments/templates/_commitment_msg.html`, `tests/test_confirm.py`, `tests/test_gate.py`, `tests/test_commitments.py`, `tests/smoke_chat.py`, `tests/ui_instant.py`, `tests/ui_capture.py`, `tests/ui_report.py`, `tools/make_report.py`, `tools/make_chat_assets.py`, `.verify/journeys/chat.py`, `.verify/features/chat.md`, `docs/base-plan.md`, `docs/plans/2026-11-29-*`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-11-30 — Second laptop synced to the M5 branch
+- **What:** fetched GitHub, created the two missing local branches, and switched this machine to `feat/m5-chat-only` (dff920f).
+- **Why:** the owner wants to keep working on this laptop, and this branch already carries PR #5's fixes plus P4 and all of M5.
+- **Decisions:**
+  - Nothing new was installed: `.venv` here already matched `requirements.txt`, including the three packages PR #5 added (`pillow`, `qrcode`, `playwright`).
+  - Both new branches were created with `--track` before switching, so a later `git pull` is one word on this machine.
+  - No branch was deleted, rewritten or force-updated, and the working tree was clean before and after the switch.
+  - Check run on this machine: `test_gate` 72/72, exit 0.
+- **Files:** `MEMORY.md`, `DECISIONS.md`

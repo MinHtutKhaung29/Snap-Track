@@ -1,3 +1,4 @@
+import json
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
 
@@ -20,6 +21,18 @@ def today_jst():
     return datetime.now(JST).date()
 
 
+def now_jst():
+    return datetime.now(JST)
+
+
+def as_jst(value):
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=JST)
+    return value.astimezone(JST)
+
+
 def month_period(value, offset):
     year, month_index = divmod(value.year * 12 + value.month - 1 + int(offset), 12)
     return year, month_index + 1
@@ -35,6 +48,11 @@ def first_due_date(start_date, due_day):
         return due
     year, month = month_period(start_date, 1)
     return due_date_for_period(year, month, due_day)
+
+
+def new_schedule_dates(start_date, due_day, as_of):
+    effective_start = max(start_date, as_of)
+    return effective_start, first_due_date(effective_start, due_day)
 
 
 def due_for_count(start_date, due_day, count):
@@ -99,9 +117,14 @@ LIST_SQL = (
 
 LOCK_SQL = (
     "SELECT c.commitment_id, c.category_id, c.kind, c.title, c.amount, c.total_amount, c.months, "
-    "c.paid_count, c.due_day, c.start_date, c.next_due_date, c.status, cat.category_name "
+    "c.paid_count, c.due_day, c.start_date, c.next_due_date, c.status, c.created_at, cat.category_name "
     "FROM commitments AS c JOIN categories AS cat ON cat.category_id = c.category_id "
     "WHERE c.user_id = %s AND c.commitment_id = %s FOR UPDATE OF c"
+)
+
+MESSAGE_LOCK_SQL = (
+    "SELECT message_id, body, payload, created_at FROM chat_message "
+    "WHERE message_id = %s AND user_id = %s AND role = 'assistant' FOR UPDATE"
 )
 
 LATEST_SQL = (
@@ -111,6 +134,11 @@ LATEST_SQL = (
 
 LIVE_LATEST_SQL = (
     "SELECT txn_id FROM transactions WHERE user_id = %s AND commitment_id = %s "
+    "AND deleted_at IS NULL ORDER BY txn_id DESC LIMIT 1 FOR UPDATE"
+)
+
+ANY_LIVE_PAYMENT_SQL = (
+    "SELECT txn_id FROM transactions WHERE commitment_id = %s "
     "AND deleted_at IS NULL ORDER BY txn_id DESC LIMIT 1 FOR UPDATE"
 )
 
@@ -136,7 +164,7 @@ def project(row):
     return item
 
 
-def create_commitment(cur, user_id, spec):
+def create_commitment(cur, user_id, spec, *, expected_first_due=None):
     kind = spec["kind"]
     due_day = int(spec["due_day"])
     start_date = spec["start_date"]
@@ -159,7 +187,9 @@ def create_commitment(cur, user_id, spec):
         months = None
     else:
         raise CommitmentError("commitment schedule is invalid")
-    next_due = first_due_date(start_date, due_day)
+    effective_start, next_due = new_schedule_dates(start_date, due_day, today_jst())
+    if expected_first_due is not None and next_due != expected_first_due:
+        raise CommitmentError("first due date changed")
     cur.execute(
         CREATE_SQL,
         (
@@ -171,7 +201,7 @@ def create_commitment(cur, user_id, spec):
             total_amount,
             months,
             due_day,
-            start_date,
+            effective_start,
             next_due,
         ),
     )
@@ -184,7 +214,7 @@ def create_commitment(cur, user_id, spec):
         "months": months,
         "paid_count": 0,
         "due_day": due_day,
-        "start_date": start_date,
+        "start_date": effective_start,
         "next_due_date": next_due,
         "next_due_date_label": jp_date(next_due),
         "status": "active",
@@ -329,3 +359,74 @@ def undo_payment(cur, user_id, txn_id):
         "next_due_date": restored_due,
         "next_due_date_label": jp_date(restored_due),
     }
+
+
+def undo_creation(cur, user_id, message_id, *, now=None):
+    cur.execute(MESSAGE_LOCK_SQL, (message_id, user_id))
+    msg = cur.fetchone()
+    if not msg or not msg["payload"]:
+        return "ignored"
+    raw_payload = msg["payload"]
+    if isinstance(raw_payload, str):
+        try:
+            payload = json.loads(raw_payload)
+        except ValueError:
+            return "ignored"
+    else:
+        payload = raw_payload
+    if not isinstance(payload, dict):
+        return "ignored"
+    if payload.get("type") != "commitment" or payload.get("can_undo") is not True:
+        return "ignored"
+    card = payload.get("commitment")
+    if not isinstance(card, dict):
+        return "ignored"
+    commitment_id = card.get("id")
+    if not isinstance(commitment_id, int) or isinstance(commitment_id, bool) or commitment_id < 1:
+        return "ignored"
+
+    current = as_jst(now) if now is not None else now_jst()
+    cutoff = current - timedelta(hours=24)
+    msg_created = as_jst(msg["created_at"])
+    if msg_created is None or msg_created < cutoff:
+        return "expired"
+
+    cur.execute(LOCK_SQL, (user_id, commitment_id))
+    row = cur.fetchone()
+    if not row:
+        return "ignored"
+    cmt_created = as_jst(row["created_at"])
+    if cmt_created is None or cmt_created < cutoff:
+        return "expired"
+    if row["status"] != "active":
+        return "ignored"
+    if int(row["paid_count"]) != 0:
+        return "paid"
+
+    cur.execute(ANY_LIVE_PAYMENT_SQL, (commitment_id,))
+    if cur.fetchone() is not None:
+        return "paid"
+
+    cur.execute(
+        "UPDATE commitments SET status = 'canceled' "
+        "WHERE user_id = %s AND commitment_id = %s AND status = 'active' AND paid_count = 0",
+        (user_id, commitment_id),
+    )
+    if cur.rowcount != 1:
+        return "ignored"
+
+    updated = dict(payload)
+    updated["type"] = "commitment_undone"
+    updated["can_undo"] = False
+    cur.execute(
+        "UPDATE chat_message SET body = %s, payload = %s WHERE message_id = %s AND user_id = %s",
+        (
+            "支払い予定を取り消しました。",
+            json.dumps(updated, ensure_ascii=False),
+            message_id,
+            user_id,
+        ),
+    )
+    if cur.rowcount != 1:
+        raise CommitmentError("commitment card update failed")
+    return "undone"
