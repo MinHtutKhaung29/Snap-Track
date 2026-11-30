@@ -121,3 +121,12 @@
   - `login.html` — nested avatar circle over header card top border matching reference picture
   - `style.css` — refined `.neu-phone-frame`, `.neu-header-card`, `.neu-avatar-wrapper`, `.neu-widget-grid`, `.neu-hero-section`, `.neu-features-grid`, `.neu-steps-grid`, `.neu-categories-preview-grid`, and media queries
   - `DECISIONS.md` — logged this update
+
+### 2026-11-30 — Upgrade Sign-In Page to Full Desktop Webpage Layout
+- **What:** Upgraded `login.html` from a mobile-only frame to a full desktop webpage using the same sticky pill navbar, 2-column layout (welcome info cards on left, neumorphic sign-in phone frame on right), and footer as `index.html`, plus fixed `.neu-input-wrapper` error state handling in `script.js`.
+- **Why:** User requested making the sign-in page a full webpage matching the same CSS and design, not only mobile
+- **Files:**
+  - `login.html` — wrapped in `.neu-website-body` with `.neu-site-header`, `.neu-login-section`, `.neu-login-info-cards`, and `.neu-site-footer`
+  - `style.css` — added `.neu-login-section`, `.neu-login-info-cards`, `.neu-login-info-item`, `.neu-input-wrapper.has-error`
+  - `script.js` — updated `setFieldError`, `clearFieldError`, `showStatus`, and `clearStatus` for `.neu-input-wrapper`
+  - `DECISIONS.md` — logged this update

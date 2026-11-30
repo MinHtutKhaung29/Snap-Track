@@ -96,12 +96,14 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function setFieldError(inputEl, errorEl, message) {
-            inputEl.closest('.input-wrapper').classList.add('has-error');
+            const wrapper = inputEl.closest('.input-wrapper, .neu-input-wrapper');
+            if (wrapper) wrapper.classList.add('has-error');
             errorEl.textContent = message;
         }
 
         function clearFieldError(inputEl, errorEl) {
-            inputEl.closest('.input-wrapper').classList.remove('has-error');
+            const wrapper = inputEl.closest('.input-wrapper, .neu-input-wrapper');
+            if (wrapper) wrapper.classList.remove('has-error');
             errorEl.textContent = '';
         }
 
@@ -113,13 +115,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function showStatus(type, message) {
             if (!statusMessage) return;
-            statusMessage.className = `status-message ${type}`;
+            statusMessage.className = `neu-status-box status-message ${type}`;
             statusMessage.textContent = message;
         }
 
         function clearStatus() {
             if (!statusMessage) return;
-            statusMessage.className = 'status-message';
+            statusMessage.className = 'neu-status-box status-message';
             statusMessage.textContent = '';
         }
 
