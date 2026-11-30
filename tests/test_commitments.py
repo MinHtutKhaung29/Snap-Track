@@ -1480,7 +1480,8 @@ class ChatCommitmentFlowTests(unittest.TestCase):
             m=legacy_row, csrf_token="tok", categories=[], show_time=True
         )
         self.assertNotIn("/chat/commitments/undo/", legacy_html)
-        self.assertIn("/commitments", legacy_html)
+        self.assertNotIn("<a ", legacy_html)
+        self.assertNotIn("支払い予定を見る", legacy_html)
 
     def test_auto_creation_undo_refuses_paid_schedule(self):
         today = store.today_jst()

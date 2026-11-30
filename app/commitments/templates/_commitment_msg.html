@@ -10,7 +10,6 @@
     <div class="amt">¥{{ "{:,}".format(p.commitment.amount) }}</div>
     <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
     <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">初回 {{ p.commitment.next_due_date_label }}</span></div>
-    <a class="more" href="/commitments">支払い予定を見る</a>
     {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
   </div>
   <form method="post" action="/chat/commitments/undo/{{ m.message_id }}" class="under">
@@ -24,7 +23,6 @@
   <div class="amt">¥{{ "{:,}".format(p.commitment.amount) }}</div>
   <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
   <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">初回 {{ p.commitment.next_due_date_label }}</span></div>
-  <a class="more" href="/commitments">支払い予定を見る</a>
 </div>
 {% elif p and p.type == "commitment_undone" and p.commitment %}
 <div class="msg bot entry undone" data-message-id="{{ m.message_id }}">
