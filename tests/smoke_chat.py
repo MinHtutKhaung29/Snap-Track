@@ -113,7 +113,7 @@ def main():
     record("explicit amount saves without asking", status == 303 and after == before + 1 and row["amount"] == 850, "rows " + str(before) + "->" + str(after) + " amount=" + str(row["amount"] if row else None))
 
     _, html = get(op, "/chat")
-    record("saved card shows undo", "取り消す" in html)
+    record("saved card shows undo", "元に戻す" in html)
 
     before = txn_count(uid)
     status, html = post(op, "/chat", {"message": "先週の金曜 ランチ 1200円", "csrf_token": token})
@@ -127,7 +127,7 @@ def main():
     )
     record(
         "the saved card offers undo and no confirm action",
-        "取り消す" in page and "この内容で記録しますか" not in page and 'action="/chat/confirm/' not in page,
+        "元に戻す" in page and "この内容で記録しますか" not in page and 'action="/chat/confirm/' not in page,
     )
     today = date.today()
     week_start = today - timedelta(days=today.weekday() + 7)

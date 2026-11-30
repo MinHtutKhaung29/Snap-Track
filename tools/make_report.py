@@ -14,10 +14,10 @@ SHOTS = [
      "Five turns in one thread, every one saved at once. No confirm card anywhere. The rent bill is a saved card too, with 初回 and an undo."),
     ("phone-chat-dark", "C2", "Chat, phone, dark 390x844", "phone-chat-dark.png",
      "The same state with the dark palette. Body text and the cards stay readable."),
-    ("phone-receipts-light", "R1", "Receipt card, light", "phone-receipts-light.png",
-     "The uploaded photo was read as ¥3,200 on 2026年11月25日（水） from 東京電力エナジーパートナー."),
-    ("phone-receipts-dark", "R2", "Receipt card, dark", "phone-receipts-dark.png",
-     "The same card in dark. The category chips keep their contrast."),
+    ("phone-receipts-light", "R1", "Photo saved in chat, light", "phone-receipts-light.png",
+     "The uploaded photo saved itself as ¥3,200 with an undo. No review screen, no save button."),
+    ("phone-receipts-dark", "R2", "Photo saved in chat, dark", "phone-receipts-dark.png",
+     "The same saved card in dark, with the same single undo."),
     ("phone-commitments-light", "K1", "Commitments, after one chat", "phone-commitments-light.png",
      "The rent bill is already here because the chat message saved it. 次回 2026年12月25日, 分類 その他."),
     ("desktop-chat", "D1", "Chat, desktop 1280x900", "desktop-chat.png",
@@ -36,15 +36,13 @@ PINS = {
         ("P6", "composer", "ok", "Composer, dark palette."),
     ],
     "phone-receipts-light.png": [
-        ("P7", "amount row", "ok", "¥3,200 read from the photo."),
-        ("P8", "date row", "ok", "Japanese date form, 2026年11月25日（水）."),
-        ("P9", "shop row", "ok", "The long payee wraps instead of ending in an ellipsis."),
-        ("P10", "category chips", "ok", "Six chips wrap to two rows without clipping."),
-        ("P11", "save button", "ok", "Single primary action, full width."),
+        ("P7", "photo saved card", "ok", "¥3,200 saved from the photo with no form."),
+        ("P8", "undo", "ok", "The only control on the card."),
+        ("P9", "composer", "ok", "Ready for the next message."),
     ],
     "phone-receipts-dark.png": [
-        ("P12", "amount row", "ok", "Same amount in dark."),
-        ("P13", "category chips", "ok", "Chips keep contrast in dark."),
+        ("P10", "photo saved card", "ok", "Same saved card in dark."),
+        ("P11", "undo", "ok", "Undo keeps its contrast in dark."),
     ],
     "phone-commitments-light.png": [
         ("P14", "rent row", "ok", "The saved bill is listed: ¥80,000, 次回 2026年12月25日."),
@@ -68,10 +66,10 @@ FINDINGS = [
      "家賃 used to drift between 日用品 and 光熱費.",
      "The server maps a rent title to その他 before the category lookup, so the model cannot move it.",
      "Same message, repeated runs: その他 on the card and in the commitments list. 電気代 still resolves to 光熱費."),
-    ("OK1", "ok", "Receipts, R1 and R2", "P7 — P13",
-     "No defect found: amount, Japanese date, wrapped payee, category chips and the save button all hold at 390 px, in both themes.",
-     "This is the screen the owner reviews most.",
-     "Nothing to change."),
+    ("OK1", "ok", "Chat photo card, R1 and R2", "P7 — P11",
+     "No defect found: the photo saves at once, shows ¥3,200, offers one undo, and holds at 390 px in both themes.",
+     "This is the flow the owner uses most.",
+     "No review screen and no save button remain."),
     ("OK2", "ok", "Chat, dark, C2", "P5 · P6",
      "No defect found in the dark palette.",
      "Dark is reached automatically from the system setting.",
@@ -394,12 +392,12 @@ __SHOTS__
     <div class="panel-card">
       <div class="panel-title">What was proven on this machine</div>
       <ul class="checks">
-        <li><span class="mark">✓</span><span><code>test_gate</code> 72/72, <code>test_confirm</code> 93/93, <code>test_commitments</code> 24/24</span></li>
-        <li><span class="mark">✓</span><span><code>smoke_auth</code> 10/10, <code>smoke_chat</code> 13/13</span></li>
+        <li><span class="mark">✓</span><span><code>test_gate</code> 72/72, <code>test_confirm</code> 93/93, <code>test_commitments</code> 25/25, <code>test_correction</code> 12/12</span></li>
+        <li><span class="mark">✓</span><span><code>smoke_auth</code> 10/10, <code>smoke_chat</code> 14/14</span></li>
         <li><span class="mark">✓</span><span><code>test_extract</code> 6/6 live — ¥3,200, 2026-11-25, 東京電力エナジーパートナー</span></li>
-        <li><span class="mark">✓</span><span><code>ui_image_forms</code> 11/11, <code>ui_instant</code> 8/8 live and 35/35 under a forced provider failure</span></li>
+        <li><span class="mark">✓</span><span><code>ui_image_forms</code> 11/11, <code>ui_receipts</code> 10/10 + 2 not run, <code>ui_instant</code> 8/8 live and 35/35 forced</span></li>
         <li><span class="mark">✓</span><span>journey <code>chat</code> 12/12 on this checkout</span></li>
-        <li class="miss"><span class="mark">✗</span><span>receipts suites cannot run: they need real photos, which are not in the repo</span></li>
+        <li class="miss"><span class="mark">✗</span><span>reading a real receipt (620, 2017) is not run: the private photos are not in the repo</span></li>
       </ul>
     </div>
     <div class="panel-card">
@@ -409,7 +407,7 @@ __SHOTS__
         <div><b>Pins are measured, not eyeballed.</b> Each pin position comes from the element's real box on the page, so it stays on the right thing if the picture is scaled.</div>
         <div><b>Full-page shots lie about sticky headers.</b> The header is drawn over the thread, which makes the first card look doubled. That is the capture, not a layout bug.</div>
         <div><b>The photo is the repo's own fixture.</b> It proves the flow, not real-receipt reading accuracy.</div>
-        <div><b>Which code these show.</b> A fresh server on 8012 from commit 84579fb, after every M5 code change landed.</div>
+        <div><b>Which code these show.</b> A fresh server on 8012 from the feat/p6-chat-only-control checkout, after every M5 code change landed.</div>
         <div><b>All three findings are fixed.</b> F1, F2 and F3 were reproduced first, then fixed at the root and proven by the checks on the left.</div>
       </div>
     </div>
