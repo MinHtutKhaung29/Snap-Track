@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Snap &amp; Track - AI Expense Tracking Assistant</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-layout">
+
+    <div id="sidebar-overlay" class="sidebar-overlay hidden"></div>
+    <aside id="app-sidebar" class="app-sidebar">
+
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <img src="./logo.png" alt="S&amp;T" class="sidebar-brand-logo" />
+          <span class="sidebar-brand-name">Snap &amp; Track</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main menu">
+
+        <button class="nav-item active" data-view="chat">
+          <span class="nav-icon-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#4F7075">
+              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+            </svg>
+          </span>
+          <span class="nav-item-text">Main Chat</span>
+        </button>
+
+        <button class="nav-item" data-view="category">
+          <span class="nav-icon-box">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4F7075" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
+            </svg>
+          </span>
+          <span class="nav-item-text">Categories</span>
+        </button>
+
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="footer-account-btn" onclick="switchView('account')" title="Account Settings">
+          <div class="footer-user-avatar">YOU</div>
+          <div class="sidebar-footer-info">
+            <strong>Guest User</strong>
+            <span>Account Settings</span>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+
+      <header class="app-header">
+        <button id="sidebar-toggle-btn" class="header-hamburger-btn" aria-label="Open or close menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7"/>
+            <line x1="4" y1="12" x2="20" y2="12"/>
+            <line x1="4" y1="17" x2="20" y2="17"/>
+          </svg>
+        </button>
+
+        <div class="header-center"></div>
+
+        <div class="header-right">
+          <button type="button" class="header-share-btn" id="header-ai-btn" onclick="switchView('chat')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+            </svg>
+            AI Chat
+          </button>
+        </div>
+      </header>
+
+      <main class="content-container">
+
+        <section id="view-chat" class="app-view active chat-view-layout">
+          
+          <div id="chat-messages" class="chat-messages-container">
+            <div class="msg-row ai">
+              <div class="avatar-col">
+                <img src="./logo.png" alt="AI" class="avatar-logo-img" />
+                <span class="avatar-caption">S&amp;T AI</span>
+              </div>
+              <div class="bubble ai-bubble">
+                Hello! Ask me anything about your spending or budget.<br />
+                Send a message below, or attach a photo to register an expense.
+              </div>
+            </div>
+
+            <div class="msg-row user">
+              <div class="bubble user-bubble">Show expenses for this month</div>
+              <div class="avatar-col">
+                <div class="avatar-user">YOU</div>
+                <span class="avatar-caption">User</span>
+              </div>
+            </div>
+
+            <div class="msg-row ai">
+              <div class="avatar-col">
+                <img src="./logo.png" alt="AI" class="avatar-logo-img" />
+                <span class="avatar-caption">S&amp;T AI</span>
+              </div>
+              <div class="bubble ai-bubble">
+                <strong>Total expenses this month: ¥35,000</strong>
+                <p class="breakdown-subtitle">Breakdown by category:</p>
+                <ul class="breakdown-list">
+                  <li>Food: ¥12,000</li>
+                  <li>Daily Goods: ¥5,200</li>
+                  <li>Transport: ¥4,800</li>
+                  <li>Other: ¥13,000</li>
+                </ul>
+                <div class="bubble-action-row">
+                  <button type="button" class="chat-action-btn" onclick="switchView('category')">View category details</button>
+                  <button type="button" class="chat-action-btn" onclick="switchView('budget')">Check budget</button>
+                  <button type="button" class="chat-action-btn" onclick="switchView('graph')">View Chart</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-input-wrapper">
+            <form id="chat-form" class="chat-input-bar">
+              <label class="btn-attach-photo" title="Attach a photo">
+                <input type="file" id="chat-photo-input" accept="image/*" class="hidden" />
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+              </label>
+              <textarea id="chat-input" placeholder="Chat here..." rows="1" autocomplete="off"></textarea>
+              <button type="submit" id="chat-send-btn" class="btn-send-message" aria-label="Send">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="22" y1="2" x2="11" y2="13"/>
+                  <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+                </svg>
+              </button>
+            </form>
+
+            <p class="input-disclaimer">Snap &amp; Track AI reads your receipts and organizes your budget automatically.</p>
+
+          </div>
+        </section>
+
+        <section id="view-manual" class="app-view inner-view-scroll">
+          <div class="view-card-panel max-w-500">
+            <div class="panel-header-box">
+              <div>
+                <h2 class="view-title">Add an Expense Manually</h2>
+                <p class="view-subtitle">Enter the amount, category, date, and note</p>
+              </div>
+              <button type="button" class="btn-text-link" onclick="switchView('category')">View by category →</button>
+            </div>
+            <form id="manual-expense-form" class="standard-form">
+              <div class="amount-entry-row">
+                <span class="amount-prefix" aria-hidden="true">¥</span>
+                <input type="number" id="manual-amount" class="amount-entry-input" placeholder="0" min="1" required inputmode="numeric" aria-label="Amount (¥)" />
+              </div>
+
+              <div class="input-row-list">
+                <label class="input-row">
+                  <span class="input-row-icon" aria-hidden="true">🍴</span>
+                  <select id="manual-category" class="input-row-control" aria-label="Category">
+                    <option value="Food">Food</option>
+                    <option value="Daily Goods">Daily Goods</option>
+                    <option value="Transport">Transport</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+                <label class="input-row">
+                  <span class="input-row-icon" aria-hidden="true">📅</span>
+                  <input type="date" id="manual-date" class="input-row-control" aria-label="Date" />
+                </label>
+                <label class="input-row">
+                  <span class="input-row-icon" aria-hidden="true">📝</span>
+                  <input type="text" id="manual-memo" class="input-row-control" placeholder="Enter a note" aria-label="Note" />
+                </label>
+              </div>
+
+              <button type="submit" class="btn-theme-primary">Save Expense</button>
+            </form>
+          </div>
+        </section>
+
+        <section id="view-category" class="app-view inner-view-scroll">
+          <div class="view-card-panel">
+            <div class="panel-header-box">
+              <div>
+                <h2 class="view-title">Category Manager</h2>
+                <p class="view-subtitle">Track your spending breakdown across categories</p>
+              </div>
+              <button type="button" class="btn-text-link" onclick="switchView('chat')">← Back to chat</button>
+            </div>
+
+            <div class="category-quick-nav-grid">
+              <button type="button" class="category-quick-btn" onclick="switchView('manual')">
+                <span class="quick-btn-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                </span>
+                <span class="quick-btn-text">
+                  <strong>Add Manually</strong>
+                  <span>Enter an expense</span>
+                </span>
+              </button>
+              <button type="button" class="category-quick-btn" onclick="switchView('graph')">
+                <span class="quick-btn-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
+                  </svg>
+                </span>
+                <span class="quick-btn-text">
+                  <strong>Expense Chart</strong>
+                  <span>Income vs. expenses</span>
+                </span>
+              </button>
+              <button type="button" class="category-quick-btn" onclick="switchView('budget')">
+                <span class="quick-btn-icon">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2"/><path d="M2 10h20"/>
+                  </svg>
+                </span>
+                <span class="quick-btn-text">
+                  <strong>Amount Settings</strong>
+                  <span>Set monthly budget</span>
+                </span>
+              </button>
+            </div>
+
+            <div class="section-header-row">
+              <h3 class="section-heading">Spending by Category</h3>
+              <span class="section-total-pill">Total: <strong id="category-total-amount">¥35,000</strong></span>
+            </div>
+
+            <div id="category-cards" class="category-grid"></div>
+
+            <div class="category-expenses-section">
+              <div class="section-header-row">
+                <h3 class="section-heading">Transactions</h3>
+                <div id="category-filter-pills" class="category-filter-pills"></div>
+              </div>
+              <ul id="category-expense-list" class="category-expense-list"></ul>
+            </div>
+
+          </div>
+        </section>
+
+        <section id="view-graph" class="app-view inner-view-scroll">
+          <div class="view-card-panel">
+            <div class="panel-header-box">
+              <div>
+                <h2 class="view-title">This Month's Expense Chart</h2>
+                <p class="view-subtitle">Compare income (set amount) and expenses with a bar chart</p>
+              </div>
+              <button type="button" class="btn-text-link" onclick="switchView('category')">Go to categories →</button>
+            </div>
+
+            <div id="graph-budget-error" class="graph-error-box hidden">
+              <div class="graph-error-icon">!</div>
+              <h3 class="graph-error-title">No amount has been set</h3>
+              <p class="graph-error-text">Please set your amount for <strong id="graph-error-month">this month</strong></p>
+              <button type="button" class="btn-theme-primary graph-error-btn" onclick="openBudgetFor()">Set Amount</button>
+            </div>
+
+            <div id="graph-content">
+              <div class="graph-summary-grid">
+                <div class="total-display-card income-card">
+                  <span class="total-label">Income (Set Amount)</span>
+                  <strong class="total-number">¥<span id="graph-income">0</span></strong>
+                </div>
+                <div class="total-display-card">
+                  <span class="total-label">Total Expenses</span>
+                  <strong class="total-number">¥<span id="graph-total">35,000</span></strong>
+                </div>
+              </div>
+
+              <div id="bar-chart-container" class="bar-chart-container"></div>
+            </div>
+
+          </div>
+        </section>
+
+        <section id="view-budget" class="app-view inner-view-scroll">
+          <div class="view-card-panel max-w-560">
+            <div class="panel-header-box">
+              <div>
+                <h2 class="view-title">Amount Settings</h2>
+                <p class="view-subtitle">Set your income and target budget for the chosen month</p>
+              </div>
+              <button type="button" class="btn-text-link" onclick="switchView('category')">Go to categories →</button>
+            </div>
+
+            <form id="budget-form" class="standard-form">
+              <label>
+                <span>Month</span>
+                <select id="budget-month" required>
+                  <option value="01">January</option>
+                  <option value="02">February</option>
+                  <option value="03">March</option>
+                  <option value="04">April</option>
+                  <option value="05">May</option>
+                  <option value="06">June</option>
+                  <option value="07">July</option>
+                  <option value="08">August</option>
+                  <option value="09">September</option>
+                  <option value="10">October</option>
+                  <option value="11">November</option>
+                  <option value="12">December</option>
+                </select>
+              </label>
+              <label>
+                <span>Income / target budget for that month (¥)</span>
+                <input type="number" id="budget-input" placeholder="e.g. 50000" min="1" step="1" required />
+              </label>
+              <button type="submit" class="btn-theme-primary">Save Amount</button>
+            </form>
+
+            <div class="budget-status-box">
+              <div class="budget-row">
+                <span>Current set amount:</span>
+                <strong><span id="budget-target">Not set</span></strong>
+              </div>
+              <div class="budget-row">
+                <span>Total expenses for that month:</span>
+                <strong>¥<span id="budget-spent">35,000</span></strong>
+              </div>
+              <div class="budget-row highlight">
+                <span>Left to spend:</span>
+                <strong><span id="budget-remaining">---</span></strong>
+              </div>
+              <div class="budget-progress-track">
+                <div id="budget-progress-fill" class="budget-progress-fill" style="width: 0%;"></div>
+              </div>
+              <p id="budget-status-text" class="budget-hint">Please set your amount</p>
+            </div>
+
+          </div>
+        </section>
+
+        <section id="view-account" class="app-view inner-view-scroll">
+          <div class="view-card-panel max-w-500">
+            <div class="panel-header-box">
+              <div>
+                <h2 class="view-title">Account Settings</h2>
+                <p class="view-subtitle">Your profile and basic settings</p>
+              </div>
+            </div>
+            <div class="account-info-box">
+              <div class="account-avatar-large">YOU</div>
+              <div class="account-details">
+                <strong>Guest User</strong>
+                <p>Currency: Japanese Yen (JPY ¥)</p>
+                <p>AI model: Snap &amp; Track Assistant</p>
+              </div>
+            </div>
+            <div class="view-action-footer">
+              <button type="button" class="btn-theme-primary" onclick="switchView('chat')">Back to chat</button>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
