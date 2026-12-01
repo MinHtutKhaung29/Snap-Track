@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}支払い予定 — Snap &amp; Track{% endblock %}
+{% block heading %}支払い予定{% endblock %}
+{% block content %}
+<section class="due">
+  {% if note %}<p class="note" role="status">{{ note }}</p>{% endif %}
+  {% if error_message %}<p class="err" role="alert">{{ error_message }}</p>{% endif %}
+  {% if not rows %}
+  <div class="empty">
+    <p class="empty-title">支払い予定はありません</p>
+    <p class="hint">チャットで「家賃 85000円 27日払い」のように話しかけると登録できます。</p>
+    <a class="primary btn-link" href="/chat">チャットへ</a>
+  </div>
+  {% else %}
+  <ul class="list">
+    {% for r in rows %}
+    <li class="item{% if r.is_due %} due{% endif %}{% if r.overdue %} overdue{% endif %}">
+      <div class="item-head">
+        <span class="item-title">{{ r.title }}</span>
+        <span class="item-kind">{{ "分割払い" if r.kind == "installment" else "毎月の支払い" }}</span>
+      </div>
+      <div class="item-amount">¥{{ "{:,}".format(r.next_amount) }}</div>
+      <div class="sheet">
+        <div class="row"><span class="row-k">次回</span><span class="row-v">{{ r.next_due_date_label }}{% if r.overdue %} <em class="flag">期限超過</em>{% endif %}</span></div>
+        <div class="row"><span class="row-k">分類</span><span class="row-v">{{ r.category_name }}</span></div>
+        <div class="row"><span class="row-k">支払済み</span><span class="row-v">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
+        {% if r.kind == "installment" %}<div class="row"><span class="row-k">残り</span><span class="row-v">{{ r.remaining }} 回</span></div>{% endif %}
+      </div>
+      <p class="hint">支払ったら、チャットで支払い名を教えてください。</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
+{% endblock %}

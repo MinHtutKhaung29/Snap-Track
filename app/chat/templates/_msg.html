@@ -1,0 +1,47 @@
+{% set p = m.payload %}
+{% if m.role == "user" %}
+<div class="msg me" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+{% elif p and p.type == "saved" and p.txn %}
+<div class="pair" data-message-id="{{ m.message_id }}">
+  <div class="msg bot entry">
+    <div class="amt">{% if p.txn.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.txn.amount) }}</div>
+    <div class="meta"><span class="cat"><i></i>{{ p.txn.category }}</span><span class="sub">{{ p.txn.source or "未入力" }}</span><span class="sub">{{ p.txn.date_label }}</span></div>
+    <form method="post" action="/undo/{{ p.txn.txn_id }}" class="foot">
+      <span>記録しました</span>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit">元に戻す</button>
+    </form>
+    {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+  </div>
+</div>
+{% elif p and p.type == "undone" and p.txn %}
+<div class="msg bot entry undone" data-message-id="{{ m.message_id }}">
+  <div class="amt strike">¥{{ "{:,}".format(p.txn.amount) }}</div>
+  <div class="meta"><span class="cat"><i></i>{{ p.txn.category }}</span><span class="sub">{{ p.txn.date_label }}</span></div>
+  <div class="meta"><span class="sub">取り消し済み</span></div>
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>
+{% elif p and p.type == "proposal" and p.status == "pending" %}
+<div class="msg bot" data-message-id="{{ m.message_id }}">
+  <p>{{ m.body }}</p>
+  <p class="sub">この記録は保存されていません。</p>
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>
+{% elif p and p.type == "answer" and p.data %}
+<div class="msg bot answer" data-message-id="{{ m.message_id }}">
+  <div class="label">{{ "支出" if p.data.kind == "expense" else "収入" }}合計<span class="sub">{{ p.data.from }} 〜 {{ p.data.to }}</span></div>
+  <div class="amt">{% if p.data.kind == "income" %}+{% else %}−{% endif %}¥{{ "{:,}".format(p.data.total) }}</div>
+  {% if p.data.rows|length > 1 %}
+  <ul class="lines">
+    {% for r in p.data.rows %}
+    <li><span class="cat"><i></i>{{ r.category }}</span><span class="num">¥{{ "{:,}".format(r.total) }}</span><em>{{ r.count }}件</em></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>
+{% elif p and p.type == "question" %}
+{% include "_ask.html" %}
+{% else %}
+<div class="msg bot" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+{% endif %}

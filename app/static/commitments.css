@@ -1,0 +1,14 @@
+.due{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.item.overdue{border-color:var(--overdue)}
+.item-head{display:flex;align-items:baseline;gap:8px}
+.item-title{flex:1;min-width:0;font-size:var(--t3);font-weight:600;line-height:1.4;color:var(--muted);overflow-wrap:anywhere}
+.item.due .item-title{color:var(--fg)}
+.item-kind{flex:0 0 auto;font-size:var(--t5);color:var(--muted);letter-spacing:.04em}
+.item-amount{margin:4px 0 12px;font-size:var(--t2);font-weight:600;line-height:1.3;letter-spacing:-.01em;color:var(--muted);font-variant-numeric:tabular-nums}
+.item.due .item-amount{font-size:var(--t1);color:var(--fg)}
+.item .sheet{background:var(--field)}
+.item .sheet .row{padding:0 12px}
+.flag{font-style:normal;font-size:var(--t5);color:var(--ng)}
+.item .hint{margin:8px 0 0;font-size:var(--t5)}

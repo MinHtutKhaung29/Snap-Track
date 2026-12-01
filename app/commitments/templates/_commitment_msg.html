@@ -1,0 +1,36 @@
+{% set p = m.payload %}
+{% if p and p.type in ("commitment_payment", "commitment_proposal") %}
+<div class="msg bot" data-message-id="{{ m.message_id }}">
+  <p>この記録は保存されていません。{% if p.preview and p.preview.title %}（{{ p.preview.title }}）{% endif %}</p>
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>
+{% elif p and p.type == "commitment" and p.commitment and p.can_undo %}
+<div class="pair" data-message-id="{{ m.message_id }}">
+  <div class="msg bot entry">
+    <div class="amt">¥{{ "{:,}".format(p.commitment.amount) }}</div>
+    <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
+    <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">初回 {{ p.commitment.next_due_date_label }}</span></div>
+    {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+  </div>
+  <form method="post" action="/chat/commitments/undo/{{ m.message_id }}" class="under">
+    <span>予定を作成しました</span>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit">元に戻す</button>
+  </form>
+</div>
+{% elif p and p.type == "commitment" and p.commitment %}
+<div class="msg bot entry" data-message-id="{{ m.message_id }}">
+  <div class="amt">¥{{ "{:,}".format(p.commitment.amount) }}</div>
+  <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
+  <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">初回 {{ p.commitment.next_due_date_label }}</span></div>
+</div>
+{% elif p and p.type == "commitment_undone" and p.commitment %}
+<div class="msg bot entry undone" data-message-id="{{ m.message_id }}">
+  <div class="amt strike">¥{{ "{:,}".format(p.commitment.amount) }}</div>
+  <div class="meta"><span>{{ p.commitment.title }}</span>{% if p.commitment.category_name %}<span class="cat"><i></i>{{ p.commitment.category_name }}</span>{% endif %}</div>
+  <div class="meta"><span class="sub">{{ p.commitment.schedule_label }}</span><span class="sub">取り消し済み</span></div>
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>
+{% else %}
+<div class="msg bot" data-message-id="{{ m.message_id }}"><p>{{ m.body }}</p>{% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}</div>
+{% endif %}

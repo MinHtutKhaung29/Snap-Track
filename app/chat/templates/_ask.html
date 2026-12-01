@@ -1,0 +1,12 @@
+{% set p = m.payload %}
+{% if p.answer == "yes" %}{% set picked = p.yes %}{% elif p.answer == "no" %}{% set picked = p.no %}{% else %}{% set picked = none %}{% endif %}
+<link rel="stylesheet" href="/static/ask.css">
+<div class="msg bot" data-message-id="{{ m.message_id }}">
+  <p class="swipe-q" id="ask-q-{{ m.message_id }}">{{ p.question }}</p>
+  {% if picked is not none %}
+  <p class="swipe-picked" aria-live="polite">「{{ picked }}」と答えました</p>
+  {% else %}
+  <p class="swipe-hint">チャットで答えてください。</p>
+  {% endif %}
+  {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
+</div>

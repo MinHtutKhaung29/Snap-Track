@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}写真 — Snap &amp; Track{% endblock %}
+{% block heading %}写真{% endblock %}
+{% block content %}
+<section class="queue">
+  <p class="hint">写真はチャットのカメラから送れます。記録した写真はここで見られます。</p>
+  {% if receipts %}
+  <div class="shot-grid">
+    {% for r in receipts %}
+    <a class="shot-card" href="/receipts/{{ r.receipt_id }}/image">
+      <img class="thumb" src="/receipts/{{ r.receipt_id }}/image" alt="{{ r.source or 'レシート' }}" width="96" height="96" loading="lazy">
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
