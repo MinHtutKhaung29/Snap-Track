@@ -11,7 +11,7 @@ JST = timezone(timedelta(hours=9))
 SPEND_SQL = (
     "SELECT c.code, c.category_name, COALESCE(SUM(t.amount), 0) AS spent "
     "FROM categories c "
-    "LEFT JOIN transactions t ON t.category_id = c.category_id "
+    "LEFT JOIN transactions t ON t.category_id = c.category_id AND t.user_id = %s "
     "AND t.kind = 'expense' AND t.deleted_at IS NULL AND t.txn_date BETWEEN %s AND %s "
     "WHERE c.kind = 'expense' "
     "GROUP BY c.category_id, c.code, c.category_name, c.sort_order "
@@ -36,7 +36,7 @@ def categories_page(request: Request):
         return RedirectResponse("/login", status_code=303)
     today = datetime.now(JST).date()
     start, end = month_bounds(today)
-    rows = db.fetch_all(SPEND_SQL, (start, end))
+    rows = db.fetch_all(SPEND_SQL, (user["user_id"], start, end))
     return request.app.state.templates.TemplateResponse(
         request,
         "categories.html",

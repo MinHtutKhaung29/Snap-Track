@@ -25,12 +25,16 @@
         <span class="cat-name">{{ r.category_name }}</span>
         <span class="cat-amount">¥{{ "{:,}".format(r.spent) }}</span>
       </div>
+      {% if r.limit %}
+      <div class="cat-bar" aria-hidden="true" style="width:{{ [r.spent / r.limit * 100, 100] | min | round(1) }}%"></div>
+      <p class="cat-limit">上限 ¥{{ "{:,}".format(r.limit) }}</p>
+      {% else %}
       <div class="cat-bar" aria-hidden="true"></div>
       <p class="cat-limit">上限 未設定</p>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>
-  <p class="hint">予算の上限はまだ保存していないため、バーは今月の支出額だけを表示します。</p>
   {% endif %}
 </section>
 {% endblock %}
