@@ -2,14 +2,64 @@
 {% block title %}Snap &amp; Track — ホーム{% endblock %}
 {% block heading %}ホーム{% endblock %}
 {% block content %}
-<section class="card">
-  <h1>{{ user.name }} さん</h1>
-  <p class="lead">チャットに話しかけると、AIが支出を記録します。次のフェーズで入ります。</p>
-  <dl class="status">
-    <dt>DB</dt><dd>{{ health.version }}</dd>
-    <dt>テーブル</dt><dd>{{ health.tables }} / 8</dd>
-    <dt>モデル</dt><dd>{{ health.model }}</dd>
-  </dl>
-  <p class="hint">P1 動作確認用の画面です。</p>
-</section>
+<div class="home-page">
+  <section class="home-hero">
+    <div class="home-hero-copy">
+      <p class="home-badge">レシートを撮るだけの家計簿</p>
+      <h2 class="home-title">{{ user.name }} さん、<br>きょうも<strong class="home-accent">撮るだけ</strong>で記録。</h2>
+      <p class="home-lead">レシートの写真をチャットに送ると、AIが金額・お店・日付を読み取って記録します。手入力はいりません。</p>
+      <div class="home-actions">
+        <a class="home-btn" href="/chat">チャットをひらく</a>
+        <a class="home-btn home-btn-quiet" href="#how">使い方を見る</a>
+      </div>
+      <ul class="home-points">
+        <li>レシートは撮って送るだけ</li>
+        <li>AIが自動で読み取って仕分け</li>
+        <li>写真と支払い予定でいつでも振り返り</li>
+      </ul>
+    </div>
+    <div class="home-visual">
+      <svg class="home-receipt" viewBox="0 0 240 250" aria-hidden="true" focusable="false">
+        <path class="home-rc-body" d="M52 30a12 12 0 0 1 12-12h112a12 12 0 0 1 12 12v166l-17 10-17-10-17 10-17-10-17 10-17-10-17 10-17-10z"/>
+        <path class="home-rc-line" d="M72 56h96M72 78h72M72 100h96M72 122h56"/>
+        <path class="home-rc-accent" d="M72 150h48"/>
+        <path class="home-rc-line" d="M140 150h28"/>
+        <circle class="home-rc-badge" cx="184" cy="198" r="34"/>
+        <path class="home-rc-badge-mark" d="M162 190a8 8 0 0 1 8-8h6l3-5h10l3 5h6a8 8 0 0 1 8 8v14a8 8 0 0 1-8 8h-28a8 8 0 0 1-8-8z"/>
+        <circle class="home-rc-badge-mark" cx="184" cy="197" r="7"/>
+      </svg>
+    </div>
+  </section>
+
+  <section class="home-section" id="how" aria-labelledby="how-title">
+    <h2 class="home-section-title" id="how-title">3つのステップ</h2>
+    <p class="home-section-lead">むずかしい設定はありません。今日のレシートから始められます。</p>
+    <ol class="home-steps">
+      <li class="home-step">
+        <span class="home-step-num">01</span>
+        <h3>レシートを撮って送る</h3>
+        <p>チャットのカメラから、レシートを写真で送ります。アルバムから選んでもかまいません。</p>
+      </li>
+      <li class="home-step">
+        <span class="home-step-num">02</span>
+        <h3>AIが読み取って記録</h3>
+        <p>金額・お店・日付・品目を読み取り、食費や日用品などの分類まで自動でつきます。</p>
+      </li>
+      <li class="home-step">
+        <span class="home-step-num">03</span>
+        <h3>あとから振り返る</h3>
+        <p>写真の一覧と支払い予定で、使ったお金をいつでも見返せます。直したいときはチャットで伝えるだけ。</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="home-section" aria-labelledby="state-title">
+    <h2 class="home-section-title" id="state-title">いまの状態</h2>
+    <dl class="home-state">
+      <div class="row"><dt class="row-k">DB</dt><dd class="row-v">{{ health.version }}</dd></div>
+      <div class="row"><dt class="row-k">テーブル</dt><dd class="row-v">{{ health.tables }} / 8</dd></div>
+      <div class="row"><dt class="row-k">モデル</dt><dd class="row-v">{{ health.model }}</dd></div>
+    </dl>
+  </section>
+</div>
 {% endblock %}
