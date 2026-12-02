@@ -23,6 +23,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-11-29: **P6 chat is the only control** — a saved card is corrected by typing the field and the new value (same card, same row, no second card); the last pay buttons, confirm forms, prompt chips and in-card links are gone; the undo is 元に戻す; and 支払った pays at once instead of asking. Question cards are plain text with 「チャットで答えてください。」 too. Merged to `main` through PR #8 as `e291cc9` (merge commit `80ab2c7`); report at `documents/_extract/report_20261130/report.html`.
 - 2026-11-30: **Laptop synced to M5** — this machine pulled everything and switched to `feat/m5-chat-only` (dff920f, up to date with GitHub). No install was needed: `.venv` already had `pillow`, `qrcode` and `playwright`. Check run here: `test_gate` 72/72.
 - 2026-12-03: **Auth UI polish (`feat/ui-polish-from-friends`, local only)** — reviewed PRs #10 and #11 and did NOT merge either (unwired static prototypes at the repo root, fake data, and both would overwrite the brain files). Took only softer teal hover/press/focus shades, a single password show/hide eye button outside the label (Edge's duplicate eye hidden), a submit loading spinner, a centred 432px desktop card (358px on 390px phone) with 8px label gaps (`d7c0a99`, `67caa66`, `33c6ae4`, `14a5b9b`), and wrote `docs/ui-polish-report.md` (`5f4f5ad`).
+- 2026-12-03: **Three auth items closed** (`8ed9a99`) — the eye icon now swaps on reveal, a disabled submit button greys out with a not-allowed cursor, and browser Back re-enables the button with no spinner. Real browser clicks, evidence in `C:/Users/user/.pi/tmp/ui-qa3/`.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -38,7 +39,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 
 ## Next Steps
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
-- `feat/ui-polish-from-friends` is local only (not pushed or merged to `main`). Open auth polish items: the eye icon does not swap on reveal, a disabled button has no style, and `app/static/auth.js` may leave the button disabled after browser Back.
+- `feat/ui-polish-from-friends` is local only (not pushed or merged to `main`). The three auth polish items (eye icon swap, disabled-button style, Back leaving the button disabled) are done in `8ed9a99`.
 - PR #5 (`fix/setup-and-test-waits`), PR #6 (`feat/m5-chat-only`) and PR #7 (`feat/phone-rework`) are merged into `main`; `main` runs the phone layout on top of M5.
 - P6 is merged to `main` through PR #8 (`e291cc9`, merge commit `80ab2c7`, admin merge on the owner's call). The report is rebuilt at `documents/_extract/report_20261130/report.html`.
 - Known non-blocking edge: a multi-field follow-up (e.g. amount and category) that answers only one field applies that one field instead of asking again (P6-03).
