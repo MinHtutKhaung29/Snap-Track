@@ -32,4 +32,22 @@
     }
     submitBtn.disabled = true;
   });
+
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted) {
+      return;
+    }
+    var buttons = document.querySelectorAll('form button[type="submit"]');
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var spinner = btn.querySelector(".btn-spinner");
+      if (spinner) {
+        if (spinner.previousSibling && spinner.previousSibling.nodeType === 3 && spinner.previousSibling.nodeValue === " ") {
+          spinner.previousSibling.remove();
+        }
+        spinner.remove();
+      }
+      btn.disabled = false;
+    }
+  });
 })();
