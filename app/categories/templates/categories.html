@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}カテゴリ — Snap &amp; Track{% endblock %}
+{% block heading %}カテゴリ{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/categories.css">{% endblock %}
+{% block content %}
+<section class="cat">
+  {% if not rows %}
+  <div class="empty">
+    <p class="empty-title">カテゴリがまだありません</p>
+    <p class="hint">カテゴリはまだ保存されていません。写真やチャットで記録すると、ここに並びます。</p>
+    <a class="primary btn-link" href="/chat">チャットへ</a>
+  </div>
+  {% else %}
+  <p class="lead">{{ month_label }}の支出 <span class="cat-total">¥{{ "{:,}".format(total) }}</span></p>
+  <ul class="cat-list">
+    {% for r in rows %}
+    <li class="cat-card">
+      <div class="cat-head">
+        <span class="cat-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <path d="M3 11.2V5.4A2.4 2.4 0 0 1 5.4 3h5.8l9.4 9.4-8 8-9.6-9.2Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+            <circle cx="8" cy="8" r="1.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+        </span>
+        <span class="cat-name">{{ r.category_name }}</span>
+        <span class="cat-amount">¥{{ "{:,}".format(r.spent) }}</span>
+      </div>
+      <div class="cat-bar" aria-hidden="true"></div>
+      <p class="cat-limit">上限 未設定</p>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">予算の上限はまだ保存していないため、バーは今月の支出額だけを表示します。</p>
+  {% endif %}
+</section>
+{% endblock %}
