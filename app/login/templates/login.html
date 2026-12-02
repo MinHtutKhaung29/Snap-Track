@@ -8,7 +8,8 @@
   <form method="post" action="/login" class="form">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>メールアドレス<input type="email" name="email" value="{{ email }}" required autocomplete="email"></label>
-    <div class="pw-field"><label for="login-password">パスワード<input id="login-password" type="password" name="password" required autocomplete="current-password"></label><button type="button" class="pw-toggle" aria-pressed="false" aria-label="パスワードを表示" data-pw="login-password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+    <label for="login-password">パスワード</label>
+    <div class="pw-field"><input id="login-password" type="password" name="password" required autocomplete="current-password"><button type="button" class="pw-toggle" aria-pressed="false" aria-label="パスワードを表示" data-pw="login-password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
     <button type="submit">ログイン</button>
   </form>
   <p class="hint">アカウントが無い場合は <a href="/register">新規登録</a></p>
