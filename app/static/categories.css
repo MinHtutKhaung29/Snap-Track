@@ -1,0 +1,10 @@
+.cat{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.cat-total{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
+.cat-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.cat-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.cat-head{display:flex;align-items:center;gap:12px}
+.cat-icon{flex:0 0 auto;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--pick-bg);color:var(--accent-fg)}
+.cat-name{flex:1 1 auto;min-width:0;font-size:var(--t3);font-weight:600;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-amount{flex:0 0 auto;font-size:var(--t3);font-weight:600;font-variant-numeric:tabular-nums}
+.cat-bar{height:10px;margin:12px 0 8px;border-radius:999px;border:1px dashed var(--line-strong);background:var(--field)}
+.cat-limit{margin:0;font-size:var(--t5);color:var(--muted)}

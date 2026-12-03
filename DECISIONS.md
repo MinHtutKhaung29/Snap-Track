@@ -285,3 +285,18 @@
 - **What:** PR #8 merged into `main` (`e291cc9`, merge commit `80ab2c7`) with the owner's admin-merge call. Question cards keep the text and the hint 「チャットで答えてください。」 but no buttons, swipe or `ask.js`. The report is rebuilt at `documents/_extract/report_20261130/report.html`.
 - **Why:** `main` needs one approving review and the owner is the only reviewer; the owner chose the admin merge after the Tier-2 pass. Tappable answers would break the chat-only rule.
 - **Files:** `app/chat/templates/_ask.html`, `app/chat/templates/chat.html`, `tests/test_chat_chrome.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — PRs #10 and #11 not merged; auth UI polish built locally
+- **What:** Reviewed PRs #10 and #11 and did not merge either. Built only the small auth-screen polish on local branch `feat/ui-polish-from-friends` (`d7c0a99`, `67caa66`, `33c6ae4`, `14a5b9b`, `5f4f5ad`): softer teal button hover/press/focus shades in light and dark modes, a single password show/hide eye button outside the label (Edge's built-in eye hidden), a submit loading spinner, a centred 432px desktop card (358px on 390px phone) with even 8px label gaps, and `docs/ui-polish-report.md`. Verified in a real browser across desktop/phone and light/dark (`smoke_auth` 10/10, layout tests 5/5, zero console/page errors; proof in `C:/Users/user/.pi/tmp/ui-qa2/`). Open items: the eye icon does not swap on reveal, a disabled button has no style, and `app/static/auth.js` may leave the button disabled after browser Back.
+- **Why:** PRs #10 and #11 were unwired static prototypes at the repo root with fake data, and both would overwrite the brain files (`MEMORY.md`, `DECISIONS.md`). Borrowing only the colours and small usability ideas kept the live auth system, Japanese wording, and theme setup intact.
+- **Files:** `app/static/base.css`, `app/static/auth.js`, `app/login/templates/login.html`, `app/login/templates/register.html`, `docs/ui-polish-report.md`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — Standing owner rule for UI and UX checks
+- **What:** UI and UX work must be checked with screenshots, a screen recording and real clicks in a live browser, never by reading code only.
+- **Why:** Visual and interactive browser checks caught the squeezed desktop auth card, duplicate Edge password eye, and uneven label spacing that code reading alone missed.
+- **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — Three open auth items fixed and proven with real browser clicks
+- **What:** closed the three items left open in the earlier `2026-12-03` entry, in `8ed9a99`: the eye icon now swaps to the crossed-eye on reveal, a disabled submit button greys out (`opacity .6`) with a `not-allowed` cursor, and browser Back re-enables the button with the spinner removed instead of leaving a dead form.
+- **Why:** these were the only defects left from the auth polish pass, and the Back case could strand a user on a form they could not submit again. Verified by real browser clicks, not code reading: before/revealed/back screenshot triplets on desktop login in light and dark, desktop register in dark for both password fields, and mobile login and register in light, a disabled-state capture reading `opacity 0.6` and `cursor not-allowed`, and a bfcache `pageshow` where `persisted` was true and the button returned `disabled: false` with no spinner. Runs, screenshots, videos and JSON in `C:/Users/user/.pi/tmp/ui-qa3/` (`report_v8.json`, `bfcache_exact.json`, `results*.json`).
+- **Files:** `app/static/base.css`, `app/static/auth.js`, `app/login/templates/login.html`, `app/login/templates/register.html`, `MEMORY.md`, `DECISIONS.md`

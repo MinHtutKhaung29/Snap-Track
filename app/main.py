@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.categories import routes as category_routes
 from app.chat import routes as chat_routes
 from app.commitments import routes as commitment_routes
 from app.login import routes as login_routes
@@ -21,6 +22,7 @@ TEMPLATE_DIRS = [
     BASE / "chat" / "templates",
     BASE / "receipts" / "templates",
     BASE / "commitments" / "templates",
+    BASE / "categories" / "templates",
 ]
 
 
@@ -44,6 +46,7 @@ app.include_router(login_routes.router)
 app.include_router(chat_routes.router)
 app.include_router(receipt_routes.router)
 app.include_router(commitment_routes.router)
+app.include_router(category_routes.router)
 
 
 @app.get("/health")
