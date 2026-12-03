@@ -1,4 +1,4 @@
-.cat{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+.cat-page{padding-bottom:calc(16px + env(safe-area-inset-bottom))}
 .cat-total{font-weight:600;color:var(--fg);font-variant-numeric:tabular-nums}
 .cat-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .cat-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
