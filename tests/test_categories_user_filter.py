@@ -27,6 +27,10 @@ class CategoryUserFilterTests(unittest.TestCase):
         seen = []
 
         def fake_fetch_all(sql, params):
+            if "AS month" in sql:
+                return [{"month": 12, "total": SPEND[params[0]][0]["spent"]}]
+            if "ORDER BY t.txn_date DESC" in sql:
+                return []
             seen.append((sql, params))
             return SPEND[params[0]]
 

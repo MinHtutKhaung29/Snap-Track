@@ -1,7 +1,24 @@
 {% extends "base.html" %}
 {% block title %}チャット — Snap &amp; Track{% endblock %}
 {% block heading %}チャット{% endblock %}
+{% block head %}
+<style>
+.wrap:has(.chat-page){max-width:none;margin:0;padding:24px}
+.chat-page{--chat-teal:#4F7075;min-height:calc(100dvh - 56px);padding:0;background:none;border-radius:0}
+.chat-page .thread{max-width:none;width:100%;margin:0;display:flex;flex-direction:column;gap:16px}
+.chat-page .msg{position:relative;max-width:min(82%,620px);padding:14px 18px 20px;border-radius:18px;box-shadow:0 4px 18px rgba(15,23,42,.08)}
+.chat-page .msg.bot{align-self:flex-start;background:#fff;color:#0f172a;border-radius:18px}
+.chat-page .msg.me{align-self:flex-end;background:var(--chat-teal);color:#fff;border-radius:18px}
+.chat-page .msg.bot::after,.chat-page .msg.me::after{position:absolute;bottom:3px;font-size:10px;font-weight:700;letter-spacing:.03em;color:#94a3b8}
+.chat-page .msg.bot::after{content:"S&T AI";left:18px}.chat-page .msg.me::after{content:"YOU";right:18px;color:rgba(255,255,255,.75)}
+.chat-page .intro{max-width:620px;margin:32px 0;padding:28px;background:#fff;border-radius:16px;box-shadow:0 4px 22px rgba(15,23,42,.08)}
+.chat-page .chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.chat-page .chat-chips a{padding:6px 11px;border-radius:999px;background:#e8f0f1;color:var(--chat-teal);font-size:12px;font-weight:700;text-decoration:none}
+.chat-page .composer{position:static;max-width:none;width:100%;margin:18px 0 0;padding:0;background:transparent}.chat-page .composer-row{max-width:none;width:100%;margin:0;padding:7px 8px;border-radius:16px;background:#fff;box-shadow:0 4px 20px rgba(15,23,42,.1);gap:8px}.chat-page .composer-inner{flex:1;min-width:0}.chat-page .send{width:42px;height:42px;border-radius:50%;background:var(--chat-teal);color:#fff}.chat-page .chat-note{text-align:center;color:#64748b;font-size:11px;margin:8px 0 0}
+@media(max-width:720px){.wrap:has(.chat-page){padding:16px}.chat-page{padding:0}.chat-page .msg{max-width:90%}.chat-page .intro{padding:20px 16px}}
+</style>
+{% endblock %}
 {% block content %}
+<div class="chat-page">
 <section class="thread" id="thread">
   {% if not messages %}
   <div class="intro">
@@ -55,6 +72,8 @@
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
   </button>
   </div>
+  <p class="chat-note">写真を送ってレシートを記録、支出について質問できます。</p>
+</div>
 </div>
 {% endblock %}
 {% block foot %}

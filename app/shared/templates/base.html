@@ -7,7 +7,18 @@
   <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
   <title>{% block title %}Snap &amp; Track{% endblock %}</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234F7075'/%3E%3Ccircle cx='32' cy='34' r='12' fill='none' stroke='%23fff' stroke-width='4'/%3E%3C/svg%3E">
+  <script>try{if(localStorage.getItem('sidebar-collapsed')==='1'&&matchMedia('(min-width:840px)').matches)document.documentElement.dataset.sidebarCollapsed='1'}catch(e){}</script>
   <link rel="stylesheet" href="/static/base.css">
+  <style>
+  @media (min-width:840px){.shell:has(>.side){grid-template-columns:248px minmax(0,1fr)}.shell>.side{grid-column:1;grid-row:1}.shell>.shell-main{grid-column:2;min-width:0}html[data-sidebar-collapsed="1"] .shell:has(>.side){grid-template-columns:76px minmax(0,1fr)}html[data-sidebar-collapsed="1"] .side{padding-left:8px;padding-right:8px}html[data-sidebar-collapsed="1"] .side-brand span,html[data-sidebar-collapsed="1"] .nav a span,html[data-sidebar-collapsed="1"] .side-user,html[data-sidebar-collapsed="1"] .account-link,html[data-sidebar-collapsed="1"] .signout button{display:none}html[data-sidebar-collapsed="1"] .side-brand,html[data-sidebar-collapsed="1"] .nav a{justify-content:center;padding-left:0;padding-right:0}html[data-sidebar-collapsed="1"] .signout{justify-content:center}html[data-sidebar-collapsed="1"] .signout button{font-size:0}html[data-sidebar-collapsed="1"] .side-head{justify-content:center}}
+  .side-head{display:flex;align-items:center;justify-content:space-between;min-height:44px}.side-head .side-brand{flex:1;min-width:0}
+  .side-collapse{display:flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;height:36px;margin:0;border:0;border-radius:10px;background:transparent;color:var(--fg);cursor:pointer}
+  .side-user{text-decoration:none}
+  .side-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .account-link{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:var(--t4);text-decoration:none}
+  .account-link:active{color:var(--fg)}
+  @media (max-width:839px){.side-collapse{display:none}}
+  </style>
   <link rel="stylesheet" href="/static/chat.css">
   <link rel="stylesheet" href="/static/receipts.css">
   <link rel="stylesheet" href="/static/commitments.css">
@@ -17,14 +28,14 @@
   <div class="shell">
     {% if user %}
     <aside class="side" id="side" aria-label="メニュー">
-      <a class="side-brand" href="/chat">
+      <div class="side-head"><a class="side-brand" href="/chat">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="2" y="5" width="20" height="15" rx="4" stroke="currentColor" stroke-width="1.75"/>
           <circle cx="12" cy="12.5" r="3.75" stroke="currentColor" stroke-width="1.75"/>
           <path d="M8.5 5.2 9.6 3.5h4.8l1.1 1.7" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
         </svg>
         <span>Snap &amp; Track</span>
-      </a>
+      </a><button class="side-collapse" type="button" data-sidebar-collapse aria-label="サイドバーを折りたたむ" aria-expanded="true" aria-controls="side"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m14 18-6-6 6-6"/></svg></button></div>
       <nav class="nav">
         <a href="/chat"{% if request.url.path == "/chat" %} aria-current="page"{% endif %}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-5.4A8 8 0 0 1 13 4a8 8 0 0 1 8 8Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>
@@ -38,32 +49,51 @@
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3" stroke="currentColor" stroke-width="1.75"/><path d="M8 3v4M16 3v4M3 10h18M9 15l2 2 4-4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>支払い予定</span>
         </a>
+        <a href="/categories"{% if request.url.path.startswith("/categories") %} aria-current="page"{% endif %}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8V9m4 6V5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>カテゴリ</span>
+        </a>
       </nav>
       <div class="side-foot">
-        <p class="side-user">{{ user.name }} さん</p>
-        <form method="post" action="/logout" class="signout">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <button type="submit">ログアウト</button>
-        </form>
+        <a class="side-user" href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>{{ user.name }} さん</a>
+        <div class="side-actions">
+          <a class="account-link" href="/account"{% if request.url.path == "/account" %} aria-current="page"{% endif %}>アカウント</a>
+          <form method="post" action="/logout" class="signout">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button type="submit">ログアウト</button>
+          </form>
+        </div>
       </div>
     </aside>
     <div class="scrim" data-drawer-close></div>
     {% endif %}
     <div class="shell-main">
+      {% if user %}
       <header class="hdr">
-        {% if user %}
         <button class="menu" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="side" data-drawer-toggle>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
         </button>
-        {% endif %}
-        <img class="hdr-logo" src="/static/logo-small.png" alt="Snap &amp; Track" width="28" height="28" style="flex:0 0 auto;width:28px;height:28px;border-radius:8px">
+        <svg class="hdr-logo" role="img" aria-label="Snap &amp; Track" width="24" height="24" viewBox="0 0 24 24" fill="none" style="flex:0 0 auto;color:var(--accent-fg)">
+          <rect x="2" y="5" width="20" height="15" rx="4" stroke="currentColor" stroke-width="1.75"/>
+          <circle cx="12" cy="12.5" r="3.75" stroke="currentColor" stroke-width="1.75"/>
+          <path d="M8.5 5.2 9.6 3.5h4.8l1.1 1.7" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+        </svg>
         <h1 class="hdr-title">{% block heading %}Snap &amp; Track{% endblock %}</h1>
       </header>
+      {% endif %}
       <main class="wrap">{% block content %}{% endblock %}</main>
       <footer class="foot">{% block foot %}{% endblock %}</footer>
     </div>
   </div>
   <script>
+  (function(){
+    var toggle=document.querySelector('[data-sidebar-collapse]'),key='sidebar-collapsed',wide=window.matchMedia('(min-width:840px)');
+    if(!toggle){return;}
+    function sync(){var collapsed=wide.matches&&document.documentElement.dataset.sidebarCollapsed==='1';toggle.setAttribute('aria-expanded',collapsed?'false':'true');toggle.setAttribute('aria-label',collapsed?'サイドバーを展開':'サイドバーを折りたたむ');}
+    toggle.addEventListener('click',function(){if(!wide.matches){return;}var collapsed=document.documentElement.dataset.sidebarCollapsed!=='1';document.documentElement.dataset.sidebarCollapsed=collapsed?'1':'0';try{localStorage.setItem(key,collapsed?'1':'0');}catch(e){}sync();});
+    if(wide.addEventListener){wide.addEventListener('change',sync);}else if(wide.addListener){wide.addListener(sync);}
+    sync();
+  })();
   (function(){
     var btn=document.querySelector('[data-drawer-toggle]'),side=document.getElementById('side'),scrim=document.querySelector('[data-drawer-close]');
     if(!btn||!side){return;}

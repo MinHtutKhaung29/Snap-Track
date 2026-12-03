@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Categories page: what is off, and the one-line fix</title>
+<style>
+body{margin:0;padding:32px;background:#f4f2ee;color:#1d1c1a;font:16px/1.55 -apple-system,Segoe UI,Roboto,sans-serif}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:19px;margin:32px 0 10px}
+.sub{color:#6b6560;margin:0 0 22px}
+.pair{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+figure{margin:0;background:#fff;border-radius:14px;padding:12px;box-shadow:0 1px 3px rgba(0,0,0,.12);width:300px}
+figure img{width:100%;display:block;border-radius:8px;border:1px solid #e4e0da}
+figcaption{padding-top:10px;font-size:14px}
+figcaption b{display:block}figcaption span{color:#8a8480;font-size:13px}
+table{border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;font-size:14px;margin-top:8px}
+td,th{padding:9px 16px;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
+th{background:#faf8f5;white-space:nowrap}
+code{background:#efece7;border-radius:4px;padding:1px 5px;font-size:13px}
+.box{background:#fff;border-radius:12px;padding:16px 20px;box-shadow:0 1px 3px rgba(0,0,0,.1);max-width:820px}
+</style>
+<h1>The カテゴリ page looks wrong because two styles share one name</h1>
+<p class="sub">Both pictures below are the same app, same account, same second. The only difference is one CSS line changed in the browser.</p>
+
+<div class="pair">
+  <figure><img src="cat-before.png" alt="Categories page as it is now">
+    <figcaption><b>Now (broken)</b><span>The month total hangs in the middle of the card list.</span></figcaption></figure>
+  <figure><img src="cat-after.png" alt="Categories page with display block">
+    <figcaption><b>With the clash removed</b><span>Total on top, cards underneath, in one column.</span></figcaption></figure>
+</div>
+
+<h2>What the browser measured</h2>
+<div class="box">
+<table>
+<tr><th></th><th>total box x / y</th><th>card list x / y</th><th>section display</th></tr>
+<tr><td>Now</td><td>16 / <b>438</b></td><td>185 / 68</td><td><code>inline-flex</code></td></tr>
+<tr><td>Clash removed</td><td>16 / <b>68</b></td><td>16 / 110</td><td><code>block</code></td></tr>
+</table>
+<p>The two parts sit side by side and get centred, so the total lands at y=438 instead of y=68.</p>
+</div>
+
+<h2>The cause, exactly</h2>
+<div class="box">
+<p><code>app/shared/templates/base.html</code> line 11 loads <code>chat.css</code> on every page. That file uses <code>.cat</code> for the small grey category dot on a saved chat card:</p>
+<p><code>chat.css:30</code> &nbsp;<code>.cat{display:inline-flex;align-items:center;gap:6px}</code></p>
+<p>The new category page named its whole section the same thing, <code>categories.html:6</code> &nbsp;<code>&lt;section class="cat"&gt;</code>, and <code>categories.css</code> only sets <code>padding-bottom</code> for it, never <code>display</code>. So the chat rule wins and turns the section into one centred row.</p>
+<p>Fix: rename the section to <code>cat-page</code> in <code>categories.html</code> and <code>categories.css</code>. Two files, three lines, no other page touched.</p>
+</div>
+
+<h2>Whose work is it</h2>
+<div class="box">
+<p>Not your friends'. PR #13 <code>feat/ui-polish-from-friends</code> is merged but it only touched the sign-in and sign-up pages.</p>
+<p>Siwani07's category dashboard lives in PR #11 <code>feat/landing-and-dashboard</code>, and that PR is still open. Its files are standalone prototypes (<code>category.html</code>, <code>style.css</code>) and are not in the running app.</p>
+<p>The カテゴリ page in the app was written here today in <code>c049fe3</code> at 03:51 and wired up in <code>ad02f6d</code> at 04:16.</p>
+</div>
+</html>

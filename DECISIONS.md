@@ -300,3 +300,13 @@
 - **What:** closed the three items left open in the earlier `2026-12-03` entry, in `8ed9a99`: the eye icon now swaps to the crossed-eye on reveal, a disabled submit button greys out (`opacity .6`) with a `not-allowed` cursor, and browser Back re-enables the button with the spinner removed instead of leaving a dead form.
 - **Why:** these were the only defects left from the auth polish pass, and the Back case could strand a user on a form they could not submit again. Verified by real browser clicks, not code reading: before/revealed/back screenshot triplets on desktop login in light and dark, desktop register in dark for both password fields, and mobile login and register in light, a disabled-state capture reading `opacity 0.6` and `cursor not-allowed`, and a bfcache `pageshow` where `persisted` was true and the button returned `disabled: false` with no spinner. Runs, screenshots, videos and JSON in `C:/Users/user/.pi/tmp/ui-qa3/` (`report_v8.json`, `bfcache_exact.json`, `results*.json`).
 - **Files:** `app/static/base.css`, `app/static/auth.js`, `app/login/templates/login.html`, `app/login/templates/register.html`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — Laptop pulled main up to GitHub's PR #13
+- **What:** fetched GitHub and rebased this machine's `main` onto `origin/main` (`8789eed`). `main` is now `56301b4` and carries 51 incoming commits (PR #9, #12, #13) plus the 6 local note commits that were never pushed.
+- **Why:** the laptop was 51 commits behind and its 6 commits only added `docs/` notes, so no file was touched twice and a rebase needed no conflict resolution.
+- **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — Category page layout and the header camera
+- **What:** renamed the category section to `cat-page` in `app/categories/templates/categories.html` and `app/static/categories.css`, and replaced the header `<img>` (`logo-small.png`) with the sidebar's inline camera SVG in both `app/shared/templates/base.html` and the generator `tools/make_assets.py`.
+- **Why:** `chat.css` already defines `.cat` for the small category dot on chat cards and `base.html` loads that file on every page, so the new section was forced into `display:inline-flex` and the month total dropped into the middle of the card list. The PNG logo was a photo-style camera that did not match the line-art brand mark.
+- **Files:** `app/categories/templates/categories.html`, `app/static/categories.css`, `app/shared/templates/base.html`, `tools/make_assets.py`, `tools/make_pages_report.py`, `MEMORY.md`, `DECISIONS.md`
