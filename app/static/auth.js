@@ -11,6 +11,15 @@
     }
     var showing = input.type === "password";
     input.type = showing ? "text" : "password";
+    var eye = btn.querySelector("svg");
+    var eyeOff = btn.querySelector(".eye-off");
+    if (showing) {
+      eye.setAttribute("hidden", "");
+      eyeOff.removeAttribute("hidden");
+    } else {
+      eye.removeAttribute("hidden");
+      eyeOff.setAttribute("hidden", "");
+    }
     btn.setAttribute("aria-pressed", showing ? "true" : "false");
     btn.setAttribute("aria-label", showing ? "パスワードを隠す" : "パスワードを表示");
   });

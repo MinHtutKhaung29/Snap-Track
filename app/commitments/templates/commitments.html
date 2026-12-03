@@ -1,35 +1,98 @@
 {% extends "base.html" %}
 {% block title %}支払い予定 — Snap &amp; Track{% endblock %}
 {% block heading %}支払い予定{% endblock %}
+{% block head %}
+<style>
+.commitment-page {
+  --theme-color: #4F7075;
+  --theme-light: #e8f0f1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #475569;
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.wrap:has(.commitment-page) { max-width: none; margin: 0; padding: 24px; }
+.commitment-page .commitment-panel {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.commitment-page .commitment-note, .commitment-page .commitment-error { margin-bottom: 12px; color: var(--text-secondary); font-size: 0.84rem; }
+.commitment-page .commitment-error { color: #b91c1c; }
+.commitment-page .commitment-list { display: flex; flex-direction: column; gap: 12px; padding: 0; list-style: none; }
+.commitment-page .commitment-card {
+  padding: 18px;
+  border: 1.5px solid rgba(226,232,240,0.85);
+  border-radius: 16px;
+  background: rgba(248,250,252,0.92);
+}
+.commitment-page .commitment-card.is-due { border-color: rgba(79,112,117,0.4); background: #fff; }
+.commitment-page .commitment-card.is-overdue { border-color: rgba(220,38,38,0.35); }
+.commitment-page .commitment-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.commitment-page .commitment-label { min-width: 0; color: var(--text-primary); font-size: 1rem; font-weight: 800; overflow-wrap: anywhere; }
+.commitment-page .commitment-kind { flex-shrink: 0; padding: 4px 10px; border-radius: 999px; background: var(--theme-light); color: var(--theme-color); font-size: 0.72rem; font-weight: 700; }
+.commitment-page .commitment-caption { margin-top: 5px; color: var(--text-muted); font-size: 0.78rem; }
+.commitment-page .commitment-amount { margin: 8px 0 12px; color: var(--text-primary); font-size: 1.35rem; font-weight: 800; }
+.commitment-page .commitment-details { display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid rgba(226,232,240,0.75); }
+.commitment-page .commitment-detail { display: flex; justify-content: space-between; gap: 12px; color: var(--text-secondary); font-size: 0.8rem; }
+.commitment-page .commitment-detail-value { text-align: right; color: var(--text-primary); overflow-wrap: anywhere; }
+.commitment-page .commitment-flag { color: #b91c1c; font-style: normal; font-weight: 700; }
+.commitment-page .commitment-hint { margin-top: 12px; color: var(--text-muted); font-size: 0.78rem; }
+.commitment-page .commitment-empty { padding: 20px; border: 1px dashed rgba(226,232,240,0.9); border-radius: 12px; background: rgba(248,250,252,0.85); color: var(--text-muted); text-align: center; }
+.commitment-page .commitment-empty-title { margin-bottom: 6px; color: var(--text-secondary); font-weight: 700; }
+.commitment-page .commitment-empty-hint { margin-bottom: 14px; font-size: 0.82rem; }
+.commitment-page .commitment-link { display: inline-flex; justify-content: center; padding: 9px 16px; border-radius: 12px; background: var(--theme-color); color: #fff; font-size: 0.86rem; font-weight: 700; text-decoration: none; }
+@media (max-width: 720px) {
+  .wrap:has(.commitment-page) { padding: 16px; }
+  .commitment-page { padding: 0; }
+  .commitment-page .commitment-panel { padding: 0; }
+  .commitment-page .commitment-card { padding: 14px; }
+  .commitment-page .commitment-amount { font-size: 1.2rem; }
+}
+</style>
+{% endblock %}
 {% block content %}
-<section class="due">
-  {% if note %}<p class="note" role="status">{{ note }}</p>{% endif %}
-  {% if error_message %}<p class="err" role="alert">{{ error_message }}</p>{% endif %}
-  {% if not rows %}
-  <div class="empty">
-    <p class="empty-title">支払い予定はありません</p>
-    <p class="hint">チャットで「家賃 85000円 27日払い」のように話しかけると登録できます。</p>
-    <a class="primary btn-link" href="/chat">チャットへ</a>
+<section class="commitment-page">
+  <div class="commitment-panel">
+    <div class="due">
+      {% if note %}<p class="commitment-note" role="status">{{ note }}</p>{% endif %}
+      {% if error_message %}<p class="commitment-error" role="alert">{{ error_message }}</p>{% endif %}
+      {% if not rows %}
+      <div class="commitment-empty">
+        <p class="commitment-empty-title">支払い予定はありません</p>
+        <p class="commitment-empty-hint">チャットで「家賃 85000円 27日払い」のように話しかけると登録できます。</p>
+        <a class="commitment-link" href="/chat">チャットへ</a>
+      </div>
+      {% else %}
+      <ul class="commitment-list">
+        {% for r in rows %}
+        <li class="commitment-card{% if r.is_due %} is-due{% endif %}{% if r.overdue %} is-overdue{% endif %}">
+          <div class="commitment-heading">
+            <span class="commitment-label">{{ r.title }}</span>
+            <span class="commitment-kind">{{ "分割払い" if r.kind == "installment" else "毎月の支払い" }}</span>
+          </div>
+          <div class="commitment-caption">次回 {{ r.next_due_date_label }}{% if r.overdue %} <em class="commitment-flag">期限超過</em>{% endif %}</div>
+          <div class="commitment-amount">¥{{ "{:,}".format(r.next_amount) }}</div>
+          <div class="commitment-details">
+            <div class="commitment-detail"><span>分類</span><span class="commitment-detail-value">{{ r.category_name }}</span></div>
+            <div class="commitment-detail"><span>支払済み</span><span class="commitment-detail-value">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
+            {% if r.kind == "installment" %}<div class="commitment-detail"><span>残り</span><span class="commitment-detail-value">{{ r.remaining }} 回</span></div>{% endif %}
+          </div>
+          <p class="commitment-hint">支払ったら、チャットで支払い名を教えてください。</p>
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </div>
   </div>
-  {% else %}
-  <ul class="list">
-    {% for r in rows %}
-    <li class="item{% if r.is_due %} due{% endif %}{% if r.overdue %} overdue{% endif %}">
-      <div class="item-head">
-        <span class="item-title">{{ r.title }}</span>
-        <span class="item-kind">{{ "分割払い" if r.kind == "installment" else "毎月の支払い" }}</span>
-      </div>
-      <div class="item-amount">¥{{ "{:,}".format(r.next_amount) }}</div>
-      <div class="sheet">
-        <div class="row"><span class="row-k">次回</span><span class="row-v">{{ r.next_due_date_label }}{% if r.overdue %} <em class="flag">期限超過</em>{% endif %}</span></div>
-        <div class="row"><span class="row-k">分類</span><span class="row-v">{{ r.category_name }}</span></div>
-        <div class="row"><span class="row-k">支払済み</span><span class="row-v">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
-        {% if r.kind == "installment" %}<div class="row"><span class="row-k">残り</span><span class="row-v">{{ r.remaining }} 回</span></div>{% endif %}
-      </div>
-      <p class="hint">支払ったら、チャットで支払い名を教えてください。</p>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
 </section>
 {% endblock %}

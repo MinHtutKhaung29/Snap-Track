@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}アカウント — Snap &amp; Track{% endblock %}
+{% block heading %}アカウント{% endblock %}
+{% block head %}
+<style>
+.shell-main .wrap:has(.account-page){max-width:none}
+.account-page{display:grid;gap:24px;width:100%;padding:0;font-size:16px;line-height:24px}
+.account-intro{display:grid;gap:8px;padding:8px 0 0}
+.account-intro p{margin:0}
+.account-intro .account-lead{color:var(--muted)}
+.account-section{display:grid;gap:16px;padding:24px 0;border-top:1px solid var(--line)}
+.account-section h2{margin:0;font-size:18px;font-weight:600;line-height:24px}
+.account-section h3{margin:0;font-size:16px;font-weight:600;line-height:24px}
+.account-summary{display:grid;margin:0}
+.account-row{display:grid;grid-template-columns:minmax(112px,180px) minmax(0,1fr);gap:16px;min-height:44px;padding:10px 0;border-bottom:1px solid var(--line)}
+.account-row:first-child{border-top:1px solid var(--line)}
+.account-row dt{color:var(--muted);font-size:14px}
+.account-row dd{min-width:0;margin:0;font-size:16px;overflow-wrap:anywhere}
+.account-form{display:grid;gap:16px;max-width:560px}
+.account-form label{display:grid;gap:4px;color:var(--muted);font-size:13px;line-height:18px}
+.account-form input{width:100%;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--field);color:var(--fg);font:inherit;font-size:16px}
+.account-form input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.account-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:max-content;padding:0 20px;border-radius:8px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.account-primary{border:0;background:var(--accent);color:var(--accent-on)}
+.account-secondary{border:1px solid var(--line-strong);background:transparent;color:var(--fg)}
+.account-message{margin:0;font-size:15px;line-height:24px}
+.account-error{color:var(--err-fg)}
+.account-success{color:var(--note-fg)}
+.account-logout{padding-bottom:8px}
+@media(max-width:560px){
+  .account-page{gap:16px}
+  .account-row{grid-template-columns:96px minmax(0,1fr);gap:12px}
+  .account-section{gap:12px;padding:16px 0}
+}
+</style>
+{% endblock %}
+{% block content %}
+<div class="account-page">
+  <section class="account-intro" aria-label="アカウント情報">
+    {% if saved %}<p class="account-message account-success" role="status">保存しました</p>{% endif %}
+    {% if password_saved %}<p class="account-message account-success" role="status">パスワードを変更しました。</p>{% endif %}
+    {% if error %}<p class="account-message account-error" role="alert">{{ error }}</p>{% endif %}
+    <p class="account-lead">登録情報とセキュリティ設定を管理できます。</p>
+  </section>
+  <section class="account-section" aria-labelledby="account-info-heading">
+    <h2 id="account-info-heading">登録情報</h2>
+    <dl class="account-summary">
+      <div class="account-row"><dt>名前</dt><dd>{{ user.name }}</dd></div>
+      <div class="account-row"><dt>メールアドレス</dt><dd>{{ user.email }}</dd></div>
+      {% if joined_at %}<div class="account-row"><dt>登録月</dt><dd>{{ joined_at.year }}年{{ joined_at.month }}月</dd></div>{% endif %}
+    </dl>
+    <form method="post" action="/account" class="account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="update_name">
+      <label for="account-name">表示名を変更<input id="account-name" type="text" name="name" value="{{ user.name }}" autocomplete="name" required></label>
+      <button class="account-button account-primary" type="submit">名前を保存</button>
+    </form>
+  </section>
+  <section class="account-section" aria-labelledby="account-password-heading">
+    <h2 id="account-password-heading">パスワードを変更</h2>
+    <form method="post" action="/account" class="account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="update_password">
+      <label for="current-password">現在のパスワード<input id="current-password" type="password" name="current_password" autocomplete="current-password" required></label>
+      <label for="new-password">新しいパスワード<input id="new-password" type="password" name="new_password" autocomplete="new-password" minlength="8" required></label>
+      <label for="password-confirm">新しいパスワード（確認）<input id="password-confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
+      <button class="account-button account-secondary" type="submit">パスワードを変更</button>
+    </form>
+  </section>
+  <section class="account-section account-logout" aria-label="ログアウト">
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="account-button account-secondary" type="submit">ログアウト</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

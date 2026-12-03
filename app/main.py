@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, Environment, FileSystemLoader, select_autoescape
 from starlette.middleware.sessions import SessionMiddleware
 
+from app.account import routes as account_routes
 from app.categories import routes as category_routes
 from app.chat import routes as chat_routes
 from app.commitments import routes as commitment_routes
@@ -18,6 +19,7 @@ from app.shared.config import settings
 BASE = Path(__file__).resolve().parent
 TEMPLATE_DIRS = [
     BASE / "shared" / "templates",
+    BASE / "account" / "templates",
     BASE / "login" / "templates",
     BASE / "chat" / "templates",
     BASE / "receipts" / "templates",
@@ -43,6 +45,7 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 app.state.templates = build_templates()
 app.include_router(login_routes.router)
+app.include_router(account_routes.router)
 app.include_router(chat_routes.router)
 app.include_router(receipt_routes.router)
 app.include_router(commitment_routes.router)

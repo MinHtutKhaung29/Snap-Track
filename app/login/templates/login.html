@@ -1,17 +1,301 @@
 {% extends "base.html" %}
 {% block title %}ログイン — Snap &amp; Track{% endblock %}
 {% block heading %}ログイン{% endblock %}
-{% block head %}<script src="/static/auth.js" defer></script>{% endblock %}
+{% block head %}
+<script src="/static/auth.js" defer></script>
+<style>
+.shell:not(:has(>.side)) .wrap {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.auth-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--bg);
+}
+.auth-brand-panel {
+  padding: 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.auth-brand-inner {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+}
+.auth-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.auth-logo {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: block;
+}
+.auth-brand-name {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--fg);
+  letter-spacing: -0.01em;
+}
+.auth-lead,
+.auth-points {
+  display: none;
+}
+.auth-form-panel {
+  flex: 1 0 auto;
+  padding: 24px 16px 32px;
+  background: var(--bg);
+}
+.auth-card {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+.auth-form-title {
+  margin: 0 0 24px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  color: var(--fg);
+  text-align: left;
+}
+.auth-page .err {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--err-bg);
+  color: var(--err-fg);
+  font-size: var(--t4);
+  line-height: 20px;
+  font-weight: 600;
+  text-align: left;
+}
+.auth-page .form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.auth-page .form label {
+  display: grid;
+  gap: 4px;
+  font-size: var(--t4);
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+.auth-page .form label + .pw-field {
+  margin-top: -12px;
+}
+.auth-page .form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--field);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 24px;
+  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.auth-page .form input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.auth-page .pw-field {
+  position: relative;
+}
+.auth-page .pw-field input {
+  padding-right: 52px;
+}
+.auth-page .pw-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--muted);
+  transition: color 150ms ease-out, background-color 150ms ease-out, transform 100ms ease-out;
+}
+.auth-page .pw-toggle:hover {
+  color: var(--accent);
+  background-color: var(--pick-bg);
+}
+.auth-page .pw-toggle:active {
+  color: var(--accent-press);
+  background-color: var(--pick-bg);
+  transform: translateY(-50%) scale(0.92);
+}
+.auth-page .pw-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.auth-page .form > button[type="submit"] {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 8px;
+  border: 0;
+  border-radius: 12px;
+  background-color: var(--accent);
+  color: var(--accent-on);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, transform 100ms ease-out;
+}
+.auth-page .form > button[type="submit"]:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+}
+.auth-page .form > button[type="submit"]:active:not(:disabled) {
+  background-color: var(--accent-press);
+  transform: scale(0.985);
+}
+.auth-page .form > button[type="submit"]:focus-visible {
+  outline: 2px solid var(--accent-fg);
+  outline-offset: 2px;
+}
+.auth-page .hint {
+  margin: 16px 0 0;
+  text-align: left;
+  font-size: var(--t4);
+  line-height: 20px;
+  color: var(--muted);
+}
+.auth-page .hint a {
+  color: var(--accent-fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.auth-page .hint a:hover {
+  text-decoration: underline;
+}
+@media (min-width: 840px) {
+  .auth-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .auth-brand-panel {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 48px;
+    border-bottom: 0;
+    border-right: 1px solid var(--line);
+  }
+  .auth-brand-inner {
+    max-width: 440px;
+    gap: 24px;
+  }
+  .auth-brand-name {
+    font-size: 18px;
+    line-height: 24px;
+  }
+  .auth-lead {
+    display: block;
+    margin: 0;
+    font-size: 22px;
+    line-height: 32px;
+    font-weight: 600;
+    color: var(--fg);
+    text-align: left;
+  }
+  .auth-points {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 24px;
+    text-align: left;
+  }
+  .auth-points li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    align-items: baseline;
+  }
+  .auth-points li::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translateY(-2px);
+  }
+  .auth-form-panel {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 48px;
+  }
+  .auth-card {
+    max-width: 440px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-page .form input,
+  .auth-page .pw-toggle,
+  .auth-page .form > button[type="submit"] {
+    transition: none;
+  }
+  .auth-page .pw-toggle:active {
+    transform: translateY(-50%);
+  }
+  .auth-page .form > button[type="submit"]:active:not(:disabled) {
+    transform: none;
+  }
+}
+</style>
+{% endblock %}
 {% block content %}
-<section class="card">
-  {% if error %}<p class="err">{{ error }}</p>{% endif %}
-  <form method="post" action="/login" class="form">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>メールアドレス<input type="email" name="email" value="{{ email }}" required autocomplete="email"></label>
-    <label for="login-password">パスワード</label>
-    <div class="pw-field"><input id="login-password" type="password" name="password" required autocomplete="current-password"><button type="button" class="pw-toggle" aria-pressed="false" aria-label="パスワードを表示" data-pw="login-password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="eye-off" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></svg></span></button></div>
-    <button type="submit">ログイン</button>
-  </form>
-  <p class="hint">アカウントが無い場合は <a href="/register">新規登録</a></p>
-</section>
+<div class="auth-page">
+  <aside class="auth-brand-panel" aria-label="Snap &amp; Track の概要">
+    <div class="auth-brand-inner">
+      <div class="auth-brand-row">
+        <img class="auth-logo" src="/static/logo-small.png" alt="" width="32" height="32">
+        <p class="auth-brand-name">Snap &amp; Track（スナップ＆トラック）</p>
+      </div>
+      <p class="auth-lead">チャットに1行送るだけで、支出が記録されます。</p>
+      <ul class="auth-points">
+        <li>写真から自動で記録</li>
+        <li>カテゴリ別に集計</li>
+        <li>支払い予定をまとめて管理</li>
+      </ul>
+    </div>
+  </aside>
+  <div class="auth-form-panel">
+    <section class="auth-card">
+      <h2 class="auth-form-title">ログイン</h2>
+      {% if error %}<p class="err">{{ error }}</p>{% endif %}
+      <form method="post" action="/login" class="form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label>メールアドレス<input type="email" name="email" value="{{ email }}" required autocomplete="email"></label>
+        <label for="login-password">パスワード</label>
+        <div class="pw-field"><input id="login-password" type="password" name="password" required autocomplete="current-password"><button type="button" class="pw-toggle" aria-pressed="false" aria-label="パスワードを表示" data-pw="login-password"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><span class="eye-off" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.4 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.6 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></svg></span></button></div>
+        <button type="submit">ログイン</button>
+      </form>
+      <p class="hint">アカウントが無い場合は <a href="/register">新規登録</a></p>
+    </section>
+  </div>
+</div>
 {% endblock %}

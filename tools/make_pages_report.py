@@ -37,9 +37,14 @@ FINDINGS = [
         "y=68 with the cards starting at y=110.",
     ),
     (
-        "Header: the odd camera picture is gone",
-        "The bar used to show <code>/static/logo-small.png</code>, a photo-like icon that did not match the line-art "
-        "camera in the sidebar. It is now the same inline SVG as the brand mark, so both read as one logo.",
+        "Header and sidebar now show the same camera logo",
+        "Both spots use <code>/static/logo-small.png</code> — 28px in the page header, 24px beside the wordmark. "
+        "The sidebar used to show a plain line drawing, so the brand read as two different things.",
+    ),
+    (
+        "カテゴリ: soft cards in the style your friends' prototype sketched",
+        "Cards take the lighter treatment from PR #11 — bigger radius, soft palette-tinted shadow, an icon chip, "
+        "the amount on the right, and a thin limit bar under each row. Our own colours, spacing and dark mode are unchanged.",
     ),
     (
         "写真: empty on purpose, not a fault",

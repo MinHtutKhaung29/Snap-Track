@@ -31,7 +31,7 @@ body[data-drawer=open] .scrim{opacity:1;pointer-events:auto}
 .wrap{max-width:640px;margin:0 auto;padding:16px}
 .foot{max-width:640px;margin:0 auto;padding:8px 16px calc(16px + env(safe-area-inset-bottom));color:var(--muted);font-size:var(--t5)}
 .foot:empty{padding:0}
-@media (min-width:840px){.shell{min-height:100dvh}.shell:has(>.side){display:grid;grid-template-columns:248px minmax(0,1fr)}.side{position:sticky;top:0;height:100dvh;width:auto;padding-top:6px;transform:none;transition:none}.scrim{display:none}.menu{display:none}.hdr{padding-left:24px}.wrap{max-width:768px;padding:24px}.shell:not(:has(>.side)) .wrap{max-width:480px}.foot{max-width:768px}}
+@media (min-width:840px){.shell{min-height:100dvh}.shell:has(>.side){display:grid;grid-template-columns:248px minmax(0,1fr)}.side{position:sticky;top:0;height:100dvh;width:auto;padding-top:6px;transform:none;transition:none}.scrim{display:none}.menu{display:none}.hdr{padding-left:24px}.wrap{max-width:1120px;padding:24px}.shell:not(:has(>.side)) .wrap{max-width:480px}.foot{max-width:768px}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
 h1{margin:0 0 8px;font-size:var(--t2);font-weight:600}
 .lead{margin:0 0 16px;color:var(--muted)}
