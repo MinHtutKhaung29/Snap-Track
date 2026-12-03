@@ -5,6 +5,7 @@ html{-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font-ui);font-size:var(--t3);line-height:1.7;-webkit-font-smoothing:antialiased;overscroll-behavior-y:none;touch-action:manipulation}
 .hdr{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:8px;height:56px;padding:0 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 .hdr-title{flex:1 1 auto;min-width:0;margin:0;font-size:var(--t3);font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.auth-page .hdr-title{flex:none;font-weight:700;white-space:normal;overflow:visible;text-overflow:clip}
 .shell{display:block}
 .menu{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-left:-10px;border:0;border-radius:12px;background:none;color:var(--fg);cursor:pointer}
 .menu:active{background:var(--surface)}

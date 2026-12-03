@@ -290,7 +290,7 @@
   </aside>
   <div class="auth-form-panel">
     <section class="card">
-      <h2 class="auth-form-title">アカウントを作成</h2>
+      <h1 class="hdr-title auth-form-title">アカウントを作成</h1>
       {% if error %}<p class="err">{{ error }}</p>{% endif %}
       <form method="post" action="/register" class="form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

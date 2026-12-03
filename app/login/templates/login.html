@@ -285,7 +285,7 @@
   </aside>
   <div class="auth-form-panel">
     <section class="auth-card">
-      <h2 class="auth-form-title">ログイン</h2>
+      <h1 class="hdr-title auth-form-title">ログイン</h1>
       {% if error %}<p class="err">{{ error }}</p>{% endif %}
       <form method="post" action="/login" class="form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
