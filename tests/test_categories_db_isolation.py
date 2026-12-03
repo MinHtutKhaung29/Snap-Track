@@ -119,6 +119,17 @@ class CategoryDatabaseIsolationTests(unittest.TestCase):
                 {category_a: 1700, category_a_empty: 0, category_b: 0},
             )
             self.assertEqual(sum(spending.values()), 1700)
+
+            with test_connection.cursor(dictionary=True) as cursor:
+                cursor.execute(SPEND_SQL, (user_b_id, month_start, month_end))
+                rows = cursor.fetchall()
+
+            spending = {row["code"]: int(row["spent"]) for row in rows}
+            self.assertEqual(
+                spending,
+                {category_a: 0, category_a_empty: 0, category_b: 9000},
+            )
+            self.assertEqual(sum(spending.values()), 9000)
         finally:
             try:
                 if test_connection is not None:
