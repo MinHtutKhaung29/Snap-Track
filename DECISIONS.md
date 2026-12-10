@@ -345,3 +345,13 @@
 - **What:** existing environment variables now take precedence over `.env`; a regression test guards the setting.
 - **Why:** a second repo copy can point at its own database. One test still uses a hardcoded temporary database name.
 - **Files:** `app/shared/config.py`, `tests/test_config_env_override.py`
+
+### 2026-12-10 — Daily AI call cap enforced
+- **What:** the existing daily counter is now enforced; a blocked call returns a clear message without increasing the counter. The cap is a setting, not a hardcoded number, and a test guards the block and message.
+- **Why:** stop one user's daily AI usage from running up the bill, while keeping the limit configurable.
+- **Files:** `app/shared/ai.py`, `app/chat/service.py`, `app/chat/routes.py`, `app/chat/templates/chat.html`, `tests/test_p5_6_ai_daily_cap.py`
+
+### 2026-12-10 — Uploads keep the original file
+- **What:** keep the original upload with a 12 MiB cap; do not re-encode it to 5 MB.
+- **Why:** today's upload decision follows the implementation plan over the base plan.
+- **Files:** `docs/plans/2026-12-10-p5-hardening-plan.md`
