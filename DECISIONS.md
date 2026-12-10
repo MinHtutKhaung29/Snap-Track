@@ -352,6 +352,6 @@
 - **Files:** `app/shared/ai.py`, `app/chat/service.py`, `app/chat/routes.py`, `app/chat/templates/chat.html`, `tests/test_p5_6_ai_daily_cap.py`
 
 ### 2026-12-10 — Uploads keep the original file
-- **What:** keep the original upload with a 12 MiB cap; do not re-encode it to 5 MB.
-- **Why:** today's upload decision follows the implementation plan over the base plan.
-- **Files:** `docs/plans/2026-12-10-p5-hardening-plan.md`
+- **What:** uploads are capped at 12 MiB from a setting (default 12,582,912 bytes); original bytes are kept with no re-encoding. An over-cap upload leaves no file and no receipt row, and a test now counts real files in the upload folder.
+- **Why:** the configurable limit prevents oversized uploads without changing accepted photos, while the regression test verifies rejected uploads leave no stored file or receipt.
+- **Files:** `app/receipts/routes.py`, `app/receipts/storage.py`, `app/shared/config.py`, `tests/test_p5_4_upload_limits.py`
