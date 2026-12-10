@@ -1,10 +1,6 @@
 import json
-import os
-import sys
 import time
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+import unittest
 
 from app.chat import service
 from app.chat import tools
@@ -68,7 +64,7 @@ def turn(user_id, text, call):
         ai.generate = original
 
 
-check("unknown topic 給料日 is rejected", rejects("save_fact", {"topic": "給料日", "value": "25"}))
+MEMORY_SCRIPT = r'''check("unknown topic 給料日 is rejected", rejects("save_fact", {"topic": "給料日", "value": "25"}))
 check("blank fact value is rejected", rejects("save_fact", {"topic": "salary_day", "value": "   "}))
 check("control character in value is rejected", rejects("save_fact", {"topic": "salary_day", "value": "2\u00075"}))
 check("value longer than 64 is rejected", rejects("save_fact", {"topic": "currency", "value": "あ" * 65}))
@@ -162,4 +158,13 @@ finally:
 total = passed + len(failed)
 print()
 print("SCORE " + str(passed) + "/" + str(total))
-sys.exit(0 if not failed else 1)
+'''
+
+
+class MemoryTests(unittest.TestCase):
+    def test_memory_flow(self):
+        global passed, failed
+        passed = 0
+        failed = []
+        exec(MEMORY_SCRIPT, globals())
+        self.assertEqual(failed, [], str(failed))

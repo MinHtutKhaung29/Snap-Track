@@ -1,7 +1,4 @@
-import os
-import sys
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+import unittest
 
 from app.receipts.routes import _card_state
 
@@ -17,7 +14,7 @@ def check(label, ok, detail=""):
         failed.append(label + "  " + detail)
 
 
-item = {
+RECEIPTS_SCRIPT = r'''item = {
     "is_payment": False,
     "evidence_type": "other",
     "amount": None,
@@ -63,4 +60,13 @@ check("manual entry forces the ask screen", state["mode"] == "ask", state["mode"
 
 print()
 print("SCORE " + str(passed) + "/" + str(passed + len(failed)))
-sys.exit(0 if not failed else 1)
+'''
+
+
+class ReceiptsAskTests(unittest.TestCase):
+    def test_card_state_checks(self):
+        global passed, failed
+        passed = 0
+        failed = []
+        exec(RECEIPTS_SCRIPT, globals())
+        self.assertEqual(failed, [], str(failed))

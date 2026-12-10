@@ -517,7 +517,7 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertNotIn("<form", main_html)
         self.assertNotIn("<button", main_html)
         self.assertNotIn("支払った</button>", main_html)
-        list_html = main_html.split('<ul class="list">', 1)[1].split("</ul>", 1)[0]
+        list_html = main_html.split('<ul class="commitment-list">', 1)[1].split("</ul>", 1)[0]
         self.assertNotIn("<a ", list_html)
         self.assertNotIn("href=", list_html)
 
