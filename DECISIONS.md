@@ -325,3 +325,8 @@
 - **What:** added a user match to the saved-receipts join and a two-account regression test.
 - **Why:** saved receipts were joined without a user filter, so one account could read another account's transaction rows; the test now guards against that leak.
 - **Files:** `app/receipts/routes.py`, `tests/test_receipts.py`
+
+### 2026-12-10 — P5.2 chat safety guard
+- **What:** malformed non-object tool arguments now return an error reply and write nothing; the AI-down path is covered too.
+- **Why:** malformed tool arguments could reach the ledger write path; a regression test now guards both failures.
+- **Files:** `app/chat/service.py`, `tests/test_p5_2_safety.py`
