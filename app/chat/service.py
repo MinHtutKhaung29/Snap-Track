@@ -356,6 +356,7 @@ def handle_turn(user_id, text, turn_key=None):
         return {
             "ok": False,
             "error": "quota",
+            "message": "本日のAI利用上限に達しました。上限は明日リセットされます。",
             "retryable": False,
             "key": turn_key,
             "user_message_id": anchor["message_id"],

@@ -22,30 +22,16 @@ class AIError(Exception):
         self.detail = detail
 
 
-class _QuotaExceeded(Exception):
-    pass
-
-
 def reserve_quota(user_id):
     today = datetime.now(JST).date()
-    try:
-        with db.cursor(commit=True) as cur:
-            cur.execute(
-                "INSERT INTO ai_usage (user_id, usage_date, call_count) VALUES (%s, %s, 1) "
-                "ON DUPLICATE KEY UPDATE call_count = call_count + 1",
-                (user_id, today),
-            )
-            cur.execute(
-                "SELECT call_count FROM ai_usage WHERE user_id = %s AND usage_date = %s",
-                (user_id, today),
-            )
-            row = cur.fetchone()
-            count = int(row["call_count"]) if row else 0
-            if count > settings.ai_daily_cap:
-                raise _QuotaExceeded()
-    except _QuotaExceeded:
-        return False
-    return True
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "INSERT INTO ai_usage (user_id, usage_date, call_count) "
+            "SELECT %s, %s, 1 WHERE %s > 0 "
+            "ON DUPLICATE KEY UPDATE call_count = IF(call_count < %s, call_count + 1, call_count)",
+            (user_id, today, settings.ai_daily_cap, settings.ai_daily_cap),
+        )
+        return cur.rowcount > 0
 
 
 def generate_raw(system, contents, schema, timeout=120):
