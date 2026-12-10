@@ -32,7 +32,7 @@ ERROR_MESSAGES = {
 SAVED_RECEIPTS_SQL = (
     "SELECT r.receipt_id, r.uploaded_at, t.txn_date, t.amount, t.source "
     "FROM receipts r "
-    "JOIN transactions t ON t.receipt_id = r.receipt_id AND t.deleted_at IS NULL "
+    "JOIN transactions t ON t.receipt_id = r.receipt_id AND t.user_id = r.user_id AND t.deleted_at IS NULL "
     "WHERE r.user_id = %s AND r.discarded_at IS NULL "
     "ORDER BY r.uploaded_at DESC, r.receipt_id DESC"
 )

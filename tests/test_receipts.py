@@ -1,6 +1,7 @@
 import io
 import json
 import os
+import re
 import sys
 import time
 import unittest
@@ -10,13 +11,14 @@ from types import SimpleNamespace
 import anyio
 from PIL import Image
 from starlette.datastructures import Headers
+from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 
 from app.chat import routes as chat_routes, service, tools
 from app.main import app as main_app
 from app.receipts import extract, routes as receipt_routes, storage
-from app.shared import db
+from app.shared import auth, db
 
 
 def make_jpeg():
@@ -185,6 +187,61 @@ class TestReceipts(unittest.TestCase):
         self.assertNotIn("<form", main_html)
         self.assertNotIn("保存する", main_html)
         self.assertNotIn("捨てる", main_html)
+
+    def test_users_cannot_read_each_others_receipt_data_or_images(self):
+        user_a = self.make_user("isolation-a")
+        user_b = self.make_user("isolation-b")
+        password = "isolation-password"
+        db.execute(
+            "UPDATE users SET password_hash = %s WHERE user_id IN (%s, %s)",
+            (auth.hash_password(password), user_a, user_b),
+        )
+        relative, _, _ = storage.save_receipt_image(self.jpeg)
+        self.files.append(relative)
+        receipt_a = db.execute(
+            "INSERT INTO receipts (user_id, image_path, read_status) VALUES (%s, %s, 'done')",
+            (user_a, relative),
+        )
+        receipt_b = db.execute(
+            "INSERT INTO receipts (user_id, image_path, read_status) VALUES (%s, %s, 'done')",
+            (user_b, relative),
+        )
+        category_id = db.fetch_one("SELECT category_id FROM categories WHERE code = 'food' AND kind = 'expense'")["category_id"]
+        for receipt_id, source in (
+            (receipt_a, "A PRIVATE MERCHANT"),
+            (receipt_b, "A PRIVATE MERCHANT VIA B RECEIPT"),
+        ):
+            db.execute(
+                "INSERT INTO transactions (user_id, kind, amount, txn_date, category_id, source, receipt_id, source_kind) "
+                "VALUES (%s, 'expense', 680, %s, %s, %s, %s, 'photo')",
+                (user_a, self.today, category_id, source, receipt_id),
+            )
+
+        def login_as(email):
+            client = TestClient(main_app)
+            form = client.get("/login")
+            token = re.search(r'name="csrf_token" value="([^"]+)"', form.text).group(1)
+            response = client.post(
+                "/login",
+                data={"email": email, "password": password, "csrf_token": token},
+                follow_redirects=False,
+            )
+            self.assertEqual(response.status_code, 303)
+            return client
+
+        client_a = login_as(db.fetch_one("SELECT email FROM users WHERE user_id = %s", (user_a,))["email"])
+        client_b = login_as(db.fetch_one("SELECT email FROM users WHERE user_id = %s", (user_b,))["email"])
+
+        alice_page = client_a.get("/receipts")
+        bob_page = client_b.get("/receipts")
+        self.assertEqual(alice_page.status_code, 200)
+        self.assertEqual(bob_page.status_code, 200)
+        self.assertIn("A PRIVATE MERCHANT", alice_page.text)
+        self.assertNotIn("A PRIVATE MERCHANT", bob_page.text)
+        self.assertNotIn("A PRIVATE MERCHANT VIA B RECEIPT", bob_page.text)
+        image_response = client_b.get(f"/receipts/{receipt_a}/image", follow_redirects=False)
+        self.assertEqual(image_response.status_code, 303)
+        self.assertEqual(image_response.headers.get("location"), "/receipts")
 
     def test_same_upload_key_twice_is_idempotent(self):
         uid = self.make_user("dup")
