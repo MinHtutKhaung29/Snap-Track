@@ -365,3 +365,13 @@
 - **What:** script-style tests that quit at load time were converted to real unittest tests; the extract test skips clearly when Gemini rejects the key, and the missing-amount fixture now genuinely omits the amount.
 - **Why:** the test suite should collect and run these checks instead of exiting during module loading or crashing on a rejected AI key.
 - **Files:** `tests/test_ask.py`, `tests/test_card_trim.py`, `tests/test_chat_chrome.py`, `tests/test_commitments.py`, `tests/test_confirm.py`, `tests/test_extract.py`, `tests/test_gate.py`, `tests/test_memory.py`, `tests/test_receipts_ask.py`
+
+### 2026-12-11 — Phone chat composer docked inside 844px
+- **What:** fixed the narrow-screen chat composer to the bottom of the viewport with `env(safe-area-inset-bottom)` padding and raised the send button from 42px to 44px. Reshot and measured on 390x844: message input bottom 799.31px, send button 44x44px at bottom 800.31px, composer bottom 844.00px.
+- **Why:** the picture review caught the phone composer clipped by the bottom edge, and the reshoot caught the send target being 2px below 44px.
+- **Files:** `app/chat/templates/chat.html`, `docs/reviews/2026-12-11-ui/shots/03-dashboard-phone.png`
+
+### 2026-12-11 — Categories page localized to Japanese
+- **What:** localized 21 visible English strings across the categories page and its sub-views into Japanese (`カテゴリ`, `カテゴリ管理`, action cards, chart months, legend, and prompts). Reshot on desktop and phone with zero English tokens left in `.cat-page`.
+- **Why:** the picture review flagged English copy on `/categories` as mismatched with the Japanese app navigation and data.
+- **Files:** `app/categories/templates/categories.html`, `docs/reviews/2026-12-11-ui/shots/05-categories-desktop.png`, `docs/reviews/2026-12-11-ui/shots/05-categories-phone.png`
