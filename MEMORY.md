@@ -30,6 +30,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-12-10: **P5.1 receipt isolation fix** — found and fixed the saved-receipts join leak that could expose one account's transaction rows to another; a two-account regression test proves the second account sees neither row data nor the other account's image. Local MySQL database is set up and `test_receipts` passes.
 - 2026-12-10: **P5.2 chat safety guard + test** — malformed non-object tool arguments return an error reply without writing to the ledger; the AI-down path is covered too.
 - 2026-12-10: **P5.3 token check + test, committed** (`cc1b113`) — malformed uploads with a missing or wrong CSRF token are rejected before any write; all 16 mutating routes were checked and covered.
+- 2026-12-10: **P5.5 login limit, environment override, and full suite** — login and registration refuse excess tries per address; existing environment values beat `.env`; the full suite completed with 0 failures.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -44,6 +45,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - UI polish on 2026-12-03 (`feat/ui-polish-from-friends`, `14a5b9b`): real-browser check at 1280px desktop and 390px phone in light and dark modes (`smoke_auth` 10/10 · layout tests 5/5 · zero console/page errors; screenshots, `report.json`, and videos in `C:/Users/user/.pi/tmp/ui-qa2/`, before shots in `C:/Users/user/.pi/tmp/ui-preview/`).
 
 ## Next Steps
+- P5.6 AI daily cap, then P5.4 uploads; P5.4 needs an owner decision on 5 MB vs 12 MiB.
 - Fix the MySQL root account so the full test suite can run, then continue with P5.5.
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
 - The UI polish branch is now merged into `main` through PR #13 (`8789eed`), including the three auth fixes from `8ed9a99`.

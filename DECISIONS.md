@@ -335,3 +335,13 @@
 - **What:** missing or wrong upload tokens are rejected before any write; a regression test guards the malformed-upload case.
 - **Why:** a malformed upload could write a chat row before CSRF was checked. All 16 mutating routes were checked and are covered. The full suite still cannot run because the database root account rejects access.
 - **Files:** `app/receipts/routes.py`, `tests/test_p5_3_csrf.py`
+
+### 2026-12-10 — P5.5 login and registration limit
+- **What:** login and registration refuse a client after too many tries from one address; a regression test guards the limit.
+- **Why:** in-memory counts are intentional because the app runs as one process; they reset when it restarts.
+- **Files:** `app/login/routes.py`, `tests/test_p5_5_rate_limit.py`
+
+### 2026-12-10 — Environment settings override .env
+- **What:** existing environment variables now take precedence over `.env`; a regression test guards the setting.
+- **Why:** a second repo copy can point at its own database. One test still uses a hardcoded temporary database name.
+- **Files:** `app/shared/config.py`, `tests/test_config_env_override.py`
