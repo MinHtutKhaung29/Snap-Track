@@ -31,6 +31,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-12-10: **P5.2 chat safety guard + test** — malformed non-object tool arguments return an error reply without writing to the ledger; the AI-down path is covered too.
 - 2026-12-10: **P5.3 token check + test, committed** (`cc1b113`) — malformed uploads with a missing or wrong CSRF token are rejected before any write; all 16 mutating routes were checked and covered.
 - 2026-12-10: **P5 hardening complete** — receipt isolation, chat safety, upload CSRF, login limit, daily AI cap, and upload limit are done. Uploads use a configurable 12 MiB default and retain original bytes.
+- 2026-12-11: **Test-suite repairs and pending-card template fix** — full suite: 78 tests, 0 failures, 0 errors, 1 skip; the skip is because Gemini rejected the configured API key.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -45,7 +46,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - UI polish on 2026-12-03 (`feat/ui-polish-from-friends`, `14a5b9b`): real-browser check at 1280px desktop and 390px phone in light and dark modes (`smoke_auth` 10/10 · layout tests 5/5 · zero console/page errors; screenshots, `report.json`, and videos in `C:/Users/user/.pi/tmp/ui-qa2/`, before shots in `C:/Users/user/.pi/tmp/ui-preview/`).
 
 ## Next Steps
-- Full suite has 8 errors to resolve: 5 test files exit on import and 3 rendering tests fail. Then request any owner review before pushing.
+- Replace the rejected Gemini key so the skipped extract test can run, then request any owner review before pushing.
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
 - The UI polish branch is now merged into `main` through PR #13 (`8789eed`), including the three auth fixes from `8ed9a99`.
 - GitHub `main` is now `5e3c7e7` (PR #14), so the 6 note commits that were stuck on this laptop are pushed and nothing is left unmerged.

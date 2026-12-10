@@ -355,3 +355,13 @@
 - **What:** uploads are capped at 12 MiB from a setting (default 12,582,912 bytes); original bytes are kept with no re-encoding. An over-cap upload leaves no file and no receipt row, and a test now counts real files in the upload folder.
 - **Why:** the configurable limit prevents oversized uploads without changing accepted photos, while the regression test verifies rejected uploads leave no stored file or receipt.
 - **Files:** `app/receipts/routes.py`, `app/receipts/storage.py`, `app/shared/config.py`, `tests/test_p5_4_upload_limits.py`
+
+### 2026-12-11 — Pending proposal cards are plain text
+- **What:** pending proposal cards render as plain text with no buttons or swipe; undo stays only on created commitments and transactions. The template was brought back in line with the P6 plan.
+- **Why:** pending proposals should follow the plan's plain-text rule rather than offer controls before a record is created.
+- **Files:** `app/chat/templates/_msg.html`
+
+### 2026-12-11 — Old tests repaired
+- **What:** script-style tests that quit at load time were converted to real unittest tests; the extract test skips clearly when Gemini rejects the key, and the missing-amount fixture now genuinely omits the amount.
+- **Why:** the test suite should collect and run these checks instead of exiting during module loading or crashing on a rejected AI key.
+- **Files:** `tests/test_ask.py`, `tests/test_card_trim.py`, `tests/test_chat_chrome.py`, `tests/test_commitments.py`, `tests/test_confirm.py`, `tests/test_extract.py`, `tests/test_gate.py`, `tests/test_memory.py`, `tests/test_receipts_ask.py`
