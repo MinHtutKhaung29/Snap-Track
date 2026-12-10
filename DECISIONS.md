@@ -330,3 +330,8 @@
 - **What:** malformed non-object tool arguments now return an error reply and write nothing; the AI-down path is covered too.
 - **Why:** malformed tool arguments could reach the ledger write path; a regression test now guards both failures.
 - **Files:** `app/chat/service.py`, `tests/test_p5_2_safety.py`
+
+### 2026-12-10 — P5.3 upload CSRF check
+- **What:** missing or wrong upload tokens are rejected before any write; a regression test guards the malformed-upload case.
+- **Why:** a malformed upload could write a chat row before CSRF was checked. All 16 mutating routes were checked and are covered. The full suite still cannot run because the database root account rejects access.
+- **Files:** `app/receipts/routes.py`, `tests/test_p5_3_csrf.py`

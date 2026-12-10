@@ -29,6 +29,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-12-03: **Pushed and merged to GitHub as PR #14** (`5e3c7e7`) — saved the four finished lanes (new account page, full-screen login/register, generator sync, signed-out header) plus the カテゴリ fix. The reviewer sent the first attempt back with three blockers, all from a lane editing `app/shared/templates/base.html` off a stale copy: both auth pages had lost the `h1.hdr-title` hook that `tools/make_pages_report.py:91` waits on, the signed-in header had lost its inline camera logo, and `tools/make_assets.py` had drifted so a regenerate would have undone all four lanes. Fixed in `3a43052` by restoring `svg.hdr-logo` and the sidebar mark, moving both auth headings to `h1.hdr-title` with a `.auth-page .hdr-title` reset in `base.css`, and rebuilding all five generator literals to match the real files byte-for-byte (checked with an AST script, never importing the generator because it writes at import time). Real browser check at 1280x800 and 390x844 in light and dark: 12/12, screenshots in `documents/_extract/verify/header-fix/shots/`. Re-review headline: pass on `3a43052`.
 - 2026-12-10: **P5.1 receipt isolation fix** — found and fixed the saved-receipts join leak that could expose one account's transaction rows to another; a two-account regression test proves the second account sees neither row data nor the other account's image. Local MySQL database is set up and `test_receipts` passes.
 - 2026-12-10: **P5.2 chat safety guard + test** — malformed non-object tool arguments return an error reply without writing to the ledger; the AI-down path is covered too.
+- 2026-12-10: **P5.3 token check + test, committed** (`cc1b113`) — malformed uploads with a missing or wrong CSRF token are rejected before any write; all 16 mutating routes were checked and covered.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -43,7 +44,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - UI polish on 2026-12-03 (`feat/ui-polish-from-friends`, `14a5b9b`): real-browser check at 1280px desktop and 390px phone in light and dark modes (`smoke_auth` 10/10 · layout tests 5/5 · zero console/page errors; screenshots, `report.json`, and videos in `C:/Users/user/.pi/tmp/ui-qa2/`, before shots in `C:/Users/user/.pi/tmp/ui-preview/`).
 
 ## Next Steps
-- Next: continue with P5.3.
+- Fix the MySQL root account so the full test suite can run, then continue with P5.5.
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
 - The UI polish branch is now merged into `main` through PR #13 (`8789eed`), including the three auth fixes from `8ed9a99`.
 - GitHub `main` is now `5e3c7e7` (PR #14), so the 6 note commits that were stuck on this laptop are pushed and nothing is left unmerged.
