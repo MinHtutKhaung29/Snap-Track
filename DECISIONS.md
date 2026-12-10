@@ -320,3 +320,8 @@
 - **What:** added ignore rules, moved temporary junk to `.pi/trash/` without deleting it, saved the cleanup notes, and confirmed two stray worktree commits were already represented here.
 - **Why:** keep temporary material recoverable and the repository state understandable without repeating existing commits.
 - **Files:** `.gitignore`, `MEMORY.md`, `DECISIONS.md`, `docs/handoff/2026-12-10-cleanup-done.md`, `docs/handoff/2026-12-10-leftovers-done.md`
+
+### 2026-12-10 — Receipt rows isolated by account
+- **What:** added a user match to the saved-receipts join and a two-account regression test.
+- **Why:** saved receipts were joined without a user filter, so one account could read another account's transaction rows; the test now guards against that leak.
+- **Files:** `app/receipts/routes.py`, `tests/test_receipts.py`
