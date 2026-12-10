@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Her page vs our page</title>
+<style>
+body{margin:0;padding:28px;background:#f3f6f9;color:#16222a;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:26px 0 10px}
+.sub{color:#5b6b75;margin:0 0 18px}
+.pair{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0;background:#fff;border-radius:14px;padding:10px;box-shadow:0 2px 10px rgba(20,40,60,.10);flex:1 1 460px;min-width:320px}
+figure img{width:100%;display:block;border-radius:10px;border:1px solid #e3e9ee}
+figcaption{padding-top:8px;font-size:13px;color:#4a5a64}
+figcaption b{color:#16222a}
+table{border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:14px;margin-top:6px;width:100%;max-width:1000px}
+td,th{padding:9px 14px;text-align:left;border-bottom:1px solid #eef2f5;vertical-align:top}
+th{background:#f8fafc;white-space:nowrap}
+.yes{color:#1b7a52;font-weight:700}.no{color:#b45309;font-weight:700}
+</style>
+<h1>Her Category Manager, and ours</h1>
+<p class="sub">Left: her screen. Right: ours, taken just now at 1280px wide with demo data.</p>
+
+<div class="pair">
+  <figure><img src="friend-category-manager.png" alt="Her Category Manager"><figcaption><b>Her design</b></figcaption></figure>
+  <figure><img src="ours-category-manager.png" alt="Our Category Manager"><figcaption><b>Ours now</b> — same sheet, same tiles, same cards, real data.</figcaption></figure>
+</div>
+
+<h2>Compared piece by piece</h2>
+<table>
+<tr><th>Piece</th><th>Her screen</th><th>Ours now</th></tr>
+<tr><td>Floating white sheet on blue-lilac gradient</td><td>yes</td><td class="yes">same</td></tr>
+<tr><td>Title, subtitle, "Back to chat" link</td><td>yes</td><td class="yes">same</td></tr>
+<tr><td>Three action tiles with pale icon chips</td><td>Add Manually / Expense Chart / Amount Settings</td><td class="yes">same three, with icons</td></tr>
+<tr><td>Total as a pale teal pill</td><td>Total: ¥35,000</td><td class="yes">Total: 2026年12月 ¥41,368</td></tr>
+<tr><td>Four-across category cards, icon chip, % pill, bold amount, thin bar</td><td>yes</td><td class="yes">same</td></tr>
+<tr><td>Filter pills under Transactions, All filled dark teal</td><td>yes</td><td class="yes">same</td></tr>
+<tr><td>Transaction rows (title, date, amount, ×)</td><td>four rows</td><td class="no">not yet — our route only passes totals</td></tr>
+<tr><td>Selected card ring</td><td>on Food</td><td class="no">appears when you tap a filter</td></tr>
+<tr><td>Shell around the page</td><td>none, page fills the screen</td><td class="no">keeps our sidebar and header</td></tr>
+</table>
+
+<h2>About the numbers</h2>
+<p class="sub">Hers are typed into the page by hand. Ours come from the database: 26 purchases, 6 categories, this month ¥41,368.</p>
+</html>
