@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import os
 from datetime import timedelta, timezone
 
@@ -13,18 +14,19 @@ from starlette.formparsers import FormParser, MultiPartException, MultiPartParse
 from app.chat import service, tools as toolbox
 from app.receipts import extract, storage
 from app.shared import ai, auth, csrf, db
+from app.shared.config import settings
 from app.shared.format import jp_date
 
 router = APIRouter()
 JST = timezone(timedelta(hours=9))
-MAX_CONTENT_LENGTH = 6 * 1024 * 1024
+UPLOAD_BODY_OVERHEAD = 64 * 1024
 REFUSAL_BODY = "写真を自動で記録できませんでした。金額とお店を送ってください。"
 
 ERROR_MESSAGES = {
     "missing_date": "日付を入れてください",
     "invalid": "入力内容を確認してください",
-    "upload": "画像を読み込めませんでした（5MBまで）",
-    "too_large": "画像が大きすぎます（5MBまで）",
+    "upload": "画像を読み込めませんでした",
+    "too_large": "画像が大きすぎます（12 MiBまで）",
     "not_an_image": "画像ファイルではありません",
     "quota": "本日の読み取り回数の上限に達しました",
 }
@@ -157,6 +159,8 @@ def _render_queue(request, user, error_message=None, override=None, status_code=
 
 @router.post("/receipts/upload")
 def upload(request: Request):
+    upload_max_bytes = settings.upload_max_bytes
+    max_body_bytes = upload_max_bytes + UPLOAD_BODY_OVERHEAD
     raw_length = request.headers.get("content-length")
     if raw_length is not None:
         try:
@@ -165,17 +169,17 @@ def upload(request: Request):
             return Response(status_code=400)
         if content_length < 0:
             return Response(status_code=400)
-        if content_length > MAX_CONTENT_LENGTH:
-            return Response(status_code=413)
+        if content_length > max_body_bytes:
+            return Response(ERROR_MESSAGES["too_large"], status_code=413, media_type="text/plain")
     user = auth.current_user(request)
     if user is None:
         return RedirectResponse("/login", status_code=303)
     form = None
     try:
         try:
-            form = anyio.from_thread.run(_parse_form, request, MAX_CONTENT_LENGTH)
+            form = anyio.from_thread.run(_parse_form, request, max_body_bytes)
         except _BodyTooLarge:
-            return Response(status_code=413)
+            return Response(ERROR_MESSAGES["too_large"], status_code=413, media_type="text/plain")
         except MultiPartException:
             csrf.verify_token(request, "")
             return _refuse_in_chat(user["user_id"])
@@ -187,7 +191,9 @@ def upload(request: Request):
         photo = form.get("photo")
         if photo is None or not isinstance(photo, UploadFile):
             return RedirectResponse("/chat", status_code=303)
-        data = storage.read_bounded(photo.file)
+        data = storage.read_bounded(photo.file, upload_max_bytes)
+        if len(data) > upload_max_bytes:
+            return _refuse_in_chat(user["user_id"], ERROR_MESSAGES["too_large"])
     finally:
         if form is not None:
             anyio.from_thread.run(form.close)
@@ -269,7 +275,7 @@ def image(request: Request, receipt_id: int):
         path = storage.absolute_path(row["image_path"])
     except storage.UploadError:
         return RedirectResponse("/receipts", status_code=303)
-    return FileResponse(path, media_type="image/jpeg")
+    return FileResponse(path, media_type=mimetypes.guess_type(path)[0] or "application/octet-stream")
 
 
 @router.post("/receipts/{receipt_id}/save")
