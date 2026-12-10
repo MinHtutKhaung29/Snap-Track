@@ -510,7 +510,7 @@ class CommitmentRouteTests(unittest.TestCase):
         self.assertNotIn("<script>alert(1)</script>", page.text)
         self.assertIn("¥85,000", page.text)
         self.assertIn(bill["next_due_date_label"], page.text)
-        self.assertIn("支払ったら、チャットで支払い名を教えてください。", page.text)
+        self.assertIn("支払ったらチャットで送信", page.text)
         self.assertNotIn('/commitments/{}/pay'.format(bill["id"]), page.text)
         self.assertNotIn("/pay", page.text)
         main_html = page.text.split("<main", 1)[1].split("</main>", 1)[0]
