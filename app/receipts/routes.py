@@ -177,6 +177,7 @@ def upload(request: Request):
         except _BodyTooLarge:
             return Response(status_code=413)
         except MultiPartException:
+            csrf.verify_token(request, "")
             return _refuse_in_chat(user["user_id"])
         csrf_token = form.get("csrf_token") or ""
         csrf.verify_token(request, csrf_token)
