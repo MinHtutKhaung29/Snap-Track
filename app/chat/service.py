@@ -872,6 +872,8 @@ def prepare_creation(text, name, args):
 
 
 def prepare_record(text, turn_day, name, args):
+    if not isinstance(args, dict):
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
     error = toolbox.record_amount_error(args.get("amount"), text)
     if error == "amount_missing":
         return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}
