@@ -375,3 +375,13 @@
 - **What:** localized 21 visible English strings across the categories page and its sub-views into Japanese (`カテゴリ`, `カテゴリ管理`, action cards, chart months, legend, and prompts). Reshot on desktop and phone with zero English tokens left in `.cat-page`.
 - **Why:** the picture review flagged English copy on `/categories` as mismatched with the Japanese app navigation and data.
 - **Files:** `app/categories/templates/categories.html`, `docs/reviews/2026-12-11-ui/shots/05-categories-desktop.png`, `docs/reviews/2026-12-11-ui/shots/05-categories-phone.png`
+
+### 2026-12-11 — Three picture-review nits fixed
+- **What:** committed `223fa11` fixing the three remaining picture-review nits: matched the signup brand title to login (`Snap & Track（スナップ＆トラック）`), shortened the commitments hint to `支払ったらチャットで送信` and renamed `支払済み` to `支払い回数` (updating `tests/test_commitments.py:513`), and widened the mobile account label column from `96px` to `112px`. Full test suite: 77 passed, 1 skipped (`tests.test_extract` — not a 401: the old shell key was removed from Windows User scope, `.env` holds a valid key `AQ.Ab8R...`, and Google returned HTTP 503 on every attempt).
+- **Why:** closed the last three small UI findings from the 2026-12-11 picture review so signup matches login, commitment rows read clearly, and `メールアドレス` no longer wraps a trailing character on mobile.
+- **Files:** `app/login/templates/register.html`, `app/commitments/templates/commitments.html`, `tests/test_commitments.py`, `app/account/templates/account.html`
+
+### 2026-12-11 — Branch pushed to origin without a PR
+- **What:** pushed 25 commits on `fix/category-style` to `origin/fix/category-style` with no PR opened.
+- **Why:** synced the verified branch to GitHub while keeping PR creation separate and leaving stale open PRs #10 and #11 untouched.
+- **Files:** `MEMORY.md`, `DECISIONS.md`

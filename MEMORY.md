@@ -33,6 +33,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - 2026-12-10: **P5 hardening complete** — receipt isolation, chat safety, upload CSRF, login limit, daily AI cap, and upload limit are done. Uploads use a configurable 12 MiB default and retain original bytes.
 - 2026-12-11: **Test-suite repairs and pending-card template fix** — full suite: 78 tests, 0 failures, 0 errors, 1 skip; the skip is because Gemini rejected the configured API key.
 - 2026-12-11: **Picture review of every page and two UI fixes** — reviewed all 8 pages on desktop and phone (`docs/reviews/2026-12-11-ui/ui-review.html`, `findings.md`, 16 screenshots). Fixed both Important findings: docked the phone chat composer with safe-area padding and a 44x44px send button (measured inside 390x844), and localized 21 English strings on `/categories` into Japanese; reshot the three affected screens and rebuilt the HTML report.
+- 2026-12-11: **Three picture-review nits fixed (`223fa11`) and branch pushed** — matched the signup brand title to login (`Snap & Track（スナップ＆トラック）`), shortened the commitments hint to `支払ったらチャットで送信` and renamed `支払済み` to `支払い回数` (`tests/test_commitments.py:513` updated), and widened the mobile account label column from `96px` to `112px`. Full suite: 77 passed, 1 skipped (`tests.test_extract` — not a 401: the old shell key was removed from Windows User scope, `.env` holds a valid key `AQ.Ab8R...`, and Google returned HTTP 503 on every attempt). Pushed 25 commits to `origin/fix/category-style` with no PR.
 
 ## Verification (2026-11-28, new machine, live Gemini key)
 - `test_gate` 15/15 · `test_confirm` 15/15 · `test_commitments` OK · `smoke_auth` 10/10 · `smoke_chat` 9/9
@@ -47,8 +48,9 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - UI polish on 2026-12-03 (`feat/ui-polish-from-friends`, `14a5b9b`): real-browser check at 1280px desktop and 390px phone in light and dark modes (`smoke_auth` 10/10 · layout tests 5/5 · zero console/page errors; screenshots, `report.json`, and videos in `C:/Users/user/.pi/tmp/ui-qa2/`, before shots in `C:/Users/user/.pi/tmp/ui-preview/`).
 
 ## Next Steps
-- Three small UI findings from the 2026-12-11 picture review remain open: align the signup brand lockup with login (`02-signup`), tighten repeated instruction copy and `支払済み 0回` wording on commitments (`06-commitments`), and prevent the `メールアドレス` label on the phone account page from wrapping a single trailing character (`07-account`).
-- Replace the rejected Gemini key so the skipped extract test can run, then request any owner review before pushing.
+- **Branch state (2026-12-11):** `fix/category-style` is 0 ahead of `origin/fix/category-style` (25 commits pushed, no PR opened) with 58 untracked `docs/` files (`docs/handoff/` and `docs/lanes/`).
+- Re-run `tests.test_extract` once Google recovers — the skip is not a 401: the old shell key was removed from Windows User scope, `.env` holds a valid key `AQ.Ab8R...`, and Google returned HTTP 503 on every attempt.
+- Stale open PRs #10 and #11 are left untouched; opening a PR for `fix/category-style` remains an owner decision.
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
 - The UI polish branch is now merged into `main` through PR #13 (`8789eed`), including the three auth fixes from `8ed9a99`.
 - GitHub `main` is now `5e3c7e7` (PR #14), so the 6 note commits that were stuck on this laptop are pushed and nothing is left unmerged.
