@@ -41,6 +41,7 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - UI polish on 2026-12-03 (`feat/ui-polish-from-friends`, `14a5b9b`): real-browser check at 1280px desktop and 390px phone in light and dark modes (`smoke_auth` 10/10 · layout tests 5/5 · zero console/page errors; screenshots, `report.json`, and videos in `C:/Users/user/.pi/tmp/ui-qa2/`, before shots in `C:/Users/user/.pi/tmp/ui-preview/`).
 
 ## Next Steps
+- Continue with P5 hardening, review the phone install report, and decide what to do with the extra worktree before removing or changing it.
 - **Standing owner rule:** UI and UX work must be checked with screenshots, a screen recording and real clicks, never by reading code only.
 - The UI polish branch is now merged into `main` through PR #13 (`8789eed`), including the three auth fixes from `8ed9a99`.
 - GitHub `main` is now `5e3c7e7` (PR #14), so the 6 note commits that were stuck on this laptop are pushed and nothing is left unmerged.
@@ -56,3 +57,4 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - Untested: iOS Safari at all, real touchscreen swipe, keyboard-only use end to end, AI-timeout/quota error states.
 - A stray instance still listens on 8011 (old code); needs an owner decision, not a silent kill.
 - Design review still open: the desktop sidebar has a dead zone between the three items and the account row; the header `h1` duplicates the active nav label on desktop.
+- 2026-12-10: **Repository cleanup and notes saved** — added ignore rules, moved temporary junk to `.pi/trash/` rather than deleting it, and confirmed two stray worktree commits (`b48d068` and `2ed97a4`) contain docs already present here. The cleanup notes and sync records are in `docs/handoff/`.
