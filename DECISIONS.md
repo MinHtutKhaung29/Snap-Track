@@ -390,3 +390,18 @@
 - **What:** `tests.test_extract` passes with the shell `GEMINI_API_KEY` unset so `.env` is used, bringing the full suite to 78 tests, 78 passed, 0 skipped.
 - **Why:** earlier `tests.test_extract` failures were a transient Google 503, not a 401 and not a code bug; updated the 2026-12-11 notebook lines to record the passing run.
 - **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-11 — Daily-use run verified; undo card state is by design
+- **What:** ran a real daily-use flow end to end: 7 of 8 steps passed, whole run 34.5s, 3 receipts in 22s, dates right, and the month total matched SQL. Confirmed that undo leaving a struck-through `取り消し済み` card is by design, not a bug.
+- **Why:** proved the live daily workflow against the running app and recorded the intended undo appearance so it is not re-filed as a defect.
+- **Files:** `docs/reviews/2026-12-11-daily/`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-11 — Receipt upload spinner and 64x44 undo button (`1766175`)
+- **What:** shipped `1766175` so receipt upload disables controls and shows the existing spinner, ending a 14s silent freeze, and raised the undo button from 26px to 64x44px.
+- **Why:** the daily-use run exposed the 14s silent stall during receipt upload and an undersized 26px undo button. Root cause of the 26px height: `app/static/ask.css` is not loaded on `/chat`, so its sizing rule never applied; fixed in `app/static/chat.css` (and updated `app/static/ask.css` to match).
+- **Files:** `app/chat/templates/chat.html`, `app/static/chat.css`, `app/static/ask.css`
+
+### 2026-12-11 — Local server on 8010 restarted for the current key
+- **What:** restarted the local app process on port 8010 because it still held the old Gemini key.
+- **Why:** `load_dotenv` uses `override=False`, so the already-running server kept the old key from its startup environment instead of reading the updated `.env` until restarted.
+- **Files:** `app/shared/config.py`, `MEMORY.md`, `DECISIONS.md`
