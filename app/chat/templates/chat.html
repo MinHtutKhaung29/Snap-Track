@@ -59,7 +59,7 @@
       <input type="hidden" name="upload_key" value="{{ upload_key }}">
       <label class="cam-btn" title="レシートを撮る" aria-label="レシートを撮る">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg>
-        <input type="file" name="photo" accept="image/*" capture="environment" onchange="this.form.submit()">
+        <input type="file" name="photo" accept="image/*" capture="environment">
       </label>
     </form>
     <form method="post" action="/chat" class="chat-form" id="chat-form" data-busy="0" data-retry="{% if draft %}1{% else %}0{% endif %}">
@@ -79,9 +79,9 @@
 {% block foot %}
 <script>
 (function(){
-var form=document.getElementById('chat-form'),thread=document.getElementById('thread'),ta=form.querySelector('textarea[name=message]'),btn=document.getElementById('send-btn'),composer=document.getElementById('composer'),keyInput=form.querySelector('input[name=turn_key]');
+var form=document.getElementById('chat-form'),thread=document.getElementById('thread'),ta=form.querySelector('textarea[name=message]'),btn=document.getElementById('send-btn'),composer=document.getElementById('composer'),keyInput=form.querySelector('input[name=turn_key]'),cam=composer&&composer.querySelector('.cam'),photo=cam&&cam.querySelector('input[name=photo]');
 var failed=null;
-function fit(){ta.style.height='0px';var max=parseFloat(getComputedStyle(ta).maxHeight)||140;ta.style.height=Math.min(ta.scrollHeight,max)+'px';ta.style.overflowY=ta.scrollHeight>max?'auto':'hidden';btn.disabled=!ta.value.trim();}
+function fit(){ta.style.height='0px';var max=parseFloat(getComputedStyle(ta).maxHeight)||140;ta.style.height=Math.min(ta.scrollHeight,max)+'px';ta.style.overflowY=ta.scrollHeight>max?'auto':'hidden';btn.disabled=form.dataset.busy==='1'||!ta.value.trim();}
 function measure(){if(composer){document.documentElement.style.setProperty('--composer-h',composer.offsetHeight+'px');}}
 ta.addEventListener('input',fit);
 ta.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();if(form.requestSubmit){form.requestSubmit();}else{form.submit();}}});
@@ -114,6 +114,28 @@ form.addEventListener('submit',function(e){
     .then(function(res){dots.remove();if(res&&res.ok){if(res.html){sync(res.html,res);}failed=null;status(false);setRetry(false);}else{broken(Boolean(res&&res.retryable),res&&res.message);}})
     .catch(function(){dots.remove();broken(true);})
     .then(function(){form.dataset.busy='0';btn.disabled=false;bottom();});
+});
+if(photo){photo.addEventListener('change',function(){
+  if(!photo.files||!photo.files.length||form.dataset.busy==='1'){return;}
+  form.dataset.busy='1';btn.disabled=true;
+  var camBtn=photo.closest('.cam-btn');
+  if(camBtn&&!camBtn.querySelector('.btn-spinner')){
+    var camIcon=camBtn.querySelector('svg');
+    if(camIcon){camIcon.style.display='none';}
+    var spin=document.createElement('span');spin.className='btn-spinner';spin.setAttribute('aria-hidden','true');camBtn.appendChild(spin);
+  }
+  thinking();bottom();
+  cam.submit();
+  photo.disabled=true;
+});}
+window.addEventListener('pageshow',function(e){
+  if(!e.persisted){return;}
+  form.dataset.busy='0';
+  if(photo){photo.disabled=false;photo.value='';}
+  var camBtn=cam&&cam.querySelector('.cam-btn');
+  if(camBtn){var spin=camBtn.querySelector('.btn-spinner');if(spin){spin.remove();}var camIcon=camBtn.querySelector('svg');if(camIcon){camIcon.style.display='';}}
+  Array.prototype.slice.call(thread.querySelectorAll('.thinking')).forEach(function(n){n.remove();});
+  fit();
 });
 if(form.dataset.retry==='1'&&keyInput.value){failed={text:ta.value,key:keyInput.value,bubble:null};}
 fit();bottom();
