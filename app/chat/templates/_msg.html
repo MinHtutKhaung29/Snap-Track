@@ -22,9 +22,9 @@
   {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
 {% elif p and p.type == "proposal" and p.status == "pending" %}
-<div class="msg bot" data-message-id="{{ m.message_id }}">
-  <p>{{ m.body }}</p>
-  <p class="sub">この記録は保存されていません。</p>
+<div class="msg bot proposal pending" data-message-id="{{ m.message_id }}">
+  {% if p.preview.amount %}<p>¥{{ "{:,}".format(p.preview.amount) }} {{ p.preview.category }} {{ p.preview.source }}{% if not p.preview.is_today %} {{ p.preview.date_short }}{% endif %}</p>{% else %}<p>金額がメッセージにありません</p>{% endif %}
+  {% if p.preview.reason == "date_inferred" %}<p>日付は推測です</p>{% endif %}
   {% if show_time and m.created_at %}<span class="ts">{{ m.created_at.strftime("%H:%M") }}</span>{% endif %}
 </div>
 {% elif p and p.type == "answer" and p.data %}

@@ -310,3 +310,103 @@
 - **What:** renamed the category section to `cat-page` in `app/categories/templates/categories.html` and `app/static/categories.css`, and replaced the header `<img>` (`logo-small.png`) with the sidebar's inline camera SVG in both `app/shared/templates/base.html` and the generator `tools/make_assets.py`.
 - **Why:** `chat.css` already defines `.cat` for the small category dot on chat cards and `base.html` loads that file on every page, so the new section was forced into `display:inline-flex` and the month total dropped into the middle of the card list. The PNG logo was a photo-style camera that did not match the line-art brand mark.
 - **Files:** `app/categories/templates/categories.html`, `app/static/categories.css`, `app/shared/templates/base.html`, `tools/make_assets.py`, `tools/make_pages_report.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-03 — The working tree pushed and merged to main as PR #14
+- **What:** committed the 16 changed source files plus the new `app/account/` package as `a822efa`, pushed `main` (6 old note commits) and `fix/category-style` to `origin`, opened PR #14, and merged it as `5e3c7e7` after a reviewer pass stamp.
+- **Why:** the owner asked for their work to reach their GitHub account. The merge gate refused the first attempt because the reviewer found three Important defects, all from a lane editing `app/shared/templates/base.html` off a stale copy: both auth pages lost the `h1.hdr-title` hook that `tools/make_pages_report.py:91` waits on, the signed-in header lost the inline camera logo that `626bf08` had just added, and `tools/make_assets.py` still held the pre-lane `BASE`/`LOGIN`/`REGISTER`/`CSS_BASE` literals, so a regenerate would have silently reverted all four lanes. All three were fixed in `3a43052`, re-reviewed to a pass, and merged.
+- **Files:** `app/account/*`, `app/main.py`, `app/login/templates/login.html`, `app/login/templates/register.html`, `app/shared/templates/base.html`, `app/static/base.css`, `app/static/auth.js`, `app/static/categories.css`, `app/categories/*`, `app/commitments/templates/commitments.html`, `app/receipts/templates/receipts.html`, `app/chat/templates/chat.html`, `tools/make_assets.py`, `tools/make_pages_report.py`, `tests/test_categories_user_filter.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-10 — Cleaned up the repo and saved our notes
+- **What:** added ignore rules, moved temporary junk to `.pi/trash/` without deleting it, saved the cleanup notes, and confirmed two stray worktree commits were already represented here.
+- **Why:** keep temporary material recoverable and the repository state understandable without repeating existing commits.
+- **Files:** `.gitignore`, `MEMORY.md`, `DECISIONS.md`, `docs/handoff/2026-12-10-cleanup-done.md`, `docs/handoff/2026-12-10-leftovers-done.md`
+
+### 2026-12-10 — Receipt rows isolated by account
+- **What:** added a user match to the saved-receipts join and a two-account regression test.
+- **Why:** saved receipts were joined without a user filter, so one account could read another account's transaction rows; the test now guards against that leak.
+- **Files:** `app/receipts/routes.py`, `tests/test_receipts.py`
+
+### 2026-12-10 — P5.2 chat safety guard
+- **What:** malformed non-object tool arguments now return an error reply and write nothing; the AI-down path is covered too.
+- **Why:** malformed tool arguments could reach the ledger write path; a regression test now guards both failures.
+- **Files:** `app/chat/service.py`, `tests/test_p5_2_safety.py`
+
+### 2026-12-10 — P5.3 upload CSRF check
+- **What:** missing or wrong upload tokens are rejected before any write; a regression test guards the malformed-upload case.
+- **Why:** a malformed upload could write a chat row before CSRF was checked. All 16 mutating routes were checked and are covered. The full suite still cannot run because the database root account rejects access.
+- **Files:** `app/receipts/routes.py`, `tests/test_p5_3_csrf.py`
+
+### 2026-12-10 — P5.5 login and registration limit
+- **What:** login and registration refuse a client after too many tries from one address; a regression test guards the limit.
+- **Why:** in-memory counts are intentional because the app runs as one process; they reset when it restarts.
+- **Files:** `app/login/routes.py`, `tests/test_p5_5_rate_limit.py`
+
+### 2026-12-10 — Environment settings override .env
+- **What:** existing environment variables now take precedence over `.env`; a regression test guards the setting.
+- **Why:** a second repo copy can point at its own database. One test still uses a hardcoded temporary database name.
+- **Files:** `app/shared/config.py`, `tests/test_config_env_override.py`
+
+### 2026-12-10 — Daily AI call cap enforced
+- **What:** the existing daily counter is now enforced; a blocked call returns a clear message without increasing the counter. The cap is a setting, not a hardcoded number, and a test guards the block and message.
+- **Why:** stop one user's daily AI usage from running up the bill, while keeping the limit configurable.
+- **Files:** `app/shared/ai.py`, `app/chat/service.py`, `app/chat/routes.py`, `app/chat/templates/chat.html`, `tests/test_p5_6_ai_daily_cap.py`
+
+### 2026-12-10 — Uploads keep the original file
+- **What:** uploads are capped at 12 MiB from a setting (default 12,582,912 bytes); original bytes are kept with no re-encoding. An over-cap upload leaves no file and no receipt row, and a test now counts real files in the upload folder.
+- **Why:** the configurable limit prevents oversized uploads without changing accepted photos, while the regression test verifies rejected uploads leave no stored file or receipt.
+- **Files:** `app/receipts/routes.py`, `app/receipts/storage.py`, `app/shared/config.py`, `tests/test_p5_4_upload_limits.py`
+
+### 2026-12-11 — Pending proposal cards are plain text
+- **What:** pending proposal cards render as plain text with no buttons or swipe; undo stays only on created commitments and transactions. The template was brought back in line with the P6 plan.
+- **Why:** pending proposals should follow the plan's plain-text rule rather than offer controls before a record is created.
+- **Files:** `app/chat/templates/_msg.html`
+
+### 2026-12-11 — Old tests repaired
+- **What:** script-style tests that quit at load time were converted to real unittest tests; the extract test skips clearly when Gemini rejects the key, and the missing-amount fixture now genuinely omits the amount.
+- **Why:** the test suite should collect and run these checks instead of exiting during module loading or crashing on a rejected AI key.
+- **Files:** `tests/test_ask.py`, `tests/test_card_trim.py`, `tests/test_chat_chrome.py`, `tests/test_commitments.py`, `tests/test_confirm.py`, `tests/test_extract.py`, `tests/test_gate.py`, `tests/test_memory.py`, `tests/test_receipts_ask.py`
+
+### 2026-12-11 — Phone chat composer docked inside 844px
+- **What:** fixed the narrow-screen chat composer to the bottom of the viewport with `env(safe-area-inset-bottom)` padding and raised the send button from 42px to 44px. Reshot and measured on 390x844: message input bottom 799.31px, send button 44x44px at bottom 800.31px, composer bottom 844.00px.
+- **Why:** the picture review caught the phone composer clipped by the bottom edge, and the reshoot caught the send target being 2px below 44px.
+- **Files:** `app/chat/templates/chat.html`, `docs/reviews/2026-12-11-ui/shots/03-dashboard-phone.png`
+
+### 2026-12-11 — Categories page localized to Japanese
+- **What:** localized 21 visible English strings across the categories page and its sub-views into Japanese (`カテゴリ`, `カテゴリ管理`, action cards, chart months, legend, and prompts). Reshot on desktop and phone with zero English tokens left in `.cat-page`.
+- **Why:** the picture review flagged English copy on `/categories` as mismatched with the Japanese app navigation and data.
+- **Files:** `app/categories/templates/categories.html`, `docs/reviews/2026-12-11-ui/shots/05-categories-desktop.png`, `docs/reviews/2026-12-11-ui/shots/05-categories-phone.png`
+
+### 2026-12-11 — Three picture-review nits fixed
+- **What:** committed `223fa11` fixing the three remaining picture-review nits: matched the signup brand title to login (`Snap & Track（スナップ＆トラック）`), shortened the commitments hint to `支払ったらチャットで送信` and renamed `支払済み` to `支払い回数` (updating `tests/test_commitments.py:513`), and widened the mobile account label column from `96px` to `112px`. Full test suite: 78 tests, 78 passed, 0 skipped (`tests.test_extract` passes with the shell `GEMINI_API_KEY` unset so `.env` is used; earlier failures were a transient Google 503, not a 401 and not a code bug).
+- **Why:** closed the last three small UI findings from the 2026-12-11 picture review so signup matches login, commitment rows read clearly, and `メールアドレス` no longer wraps a trailing character on mobile.
+- **Files:** `app/login/templates/register.html`, `app/commitments/templates/commitments.html`, `tests/test_commitments.py`, `app/account/templates/account.html`
+
+### 2026-12-11 — Branch pushed to origin without a PR
+- **What:** pushed 25 commits on `fix/category-style` to `origin/fix/category-style` with no PR opened.
+- **Why:** synced the verified branch to GitHub while keeping PR creation separate and leaving stale open PRs #10 and #11 untouched.
+- **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-11 — Live extract test passes; earlier 503 was temporary
+- **What:** `tests.test_extract` passes with the shell `GEMINI_API_KEY` unset so `.env` is used, bringing the full suite to 78 tests, 78 passed, 0 skipped.
+- **Why:** earlier `tests.test_extract` failures were a transient Google 503, not a 401 and not a code bug; updated the 2026-12-11 notebook lines to record the passing run.
+- **Files:** `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-11 — Daily-use run verified; undo card state is by design
+- **What:** ran a real daily-use flow end to end: 7 of 8 steps passed, whole run 34.5s, 3 receipts in 22s, dates right, and the month total matched SQL. Confirmed that undo leaving a struck-through `取り消し済み` card is by design, not a bug.
+- **Why:** proved the live daily workflow against the running app and recorded the intended undo appearance so it is not re-filed as a defect.
+- **Files:** `docs/reviews/2026-12-11-daily/`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-11 — Receipt upload spinner and 64x44 undo button (`1766175`)
+- **What:** shipped `1766175` so receipt upload disables controls and shows the existing spinner, ending a 14s silent freeze, and raised the undo button from 26px to 64x44px.
+- **Why:** the daily-use run exposed the 14s silent stall during receipt upload and an undersized 26px undo button. Root cause of the 26px height: `app/static/ask.css` is not loaded on `/chat`, so its sizing rule never applied; fixed in `app/static/chat.css` (and updated `app/static/ask.css` to match).
+- **Files:** `app/chat/templates/chat.html`, `app/static/chat.css`, `app/static/ask.css`
+
+### 2026-12-11 — Local server on 8010 restarted for the current key
+- **What:** restarted the local app process on port 8010 because it still held the old Gemini key.
+- **Why:** `load_dotenv` uses `override=False`, so the already-running server kept the old key from its startup environment instead of reading the updated `.env` until restarted.
+- **Files:** `app/shared/config.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-12 — Real-photo test pushed and PR #15 opened
+- **What:** pushed test `200f7d1` on `fix/category-style`; PR #15 is open, and the full suite passes with 81 tests.
+- **Why:** verified the six real photos are present and the claimed receipt-filename dot bug is not real; the earlier owner docs remain in the PR, and loose untracked docs stay untouched.
+- **Files:** `tests/test_p005_real_photos.py`, `MEMORY.md`, `DECISIONS.md`

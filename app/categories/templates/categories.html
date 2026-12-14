@@ -1,6 +1,6 @@
 {% extends "base.html" %}
-{% block title %}Categories — Snap &amp; Track{% endblock %}
-{% block heading %}Categories{% endblock %}
+{% block title %}カテゴリ — Snap &amp; Track{% endblock %}
+{% block heading %}カテゴリ{% endblock %}
 {% block head %}
 <style>
 .cat-page {
@@ -234,15 +234,15 @@
   <div class="view-card-panel">
     <div class="panel-header-box">
       <div>
-        <h2 class="view-title">Category Manager</h2>
-        <p class="view-subtitle">Track your spending breakdown across categories</p>
+        <h2 class="view-title">カテゴリ管理</h2>
+        <p class="view-subtitle">カテゴリごとの支出を確認できます。</p>
       </div>
-      <a class="btn-text-link" href="/chat">← Back to chat</a>
+      <a class="btn-text-link" href="/chat">← チャットに戻る</a>
     </div>
     <div class="category-quick-nav-grid">
-      <button type="button" class="category-quick-btn" onclick="switchView('manual')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span><span class="quick-btn-text"><strong>Add Manually</strong><span>Enter an expense</span></span></button>
-      <button type="button" class="category-quick-btn" onclick="switchView('graph')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="quick-btn-text"><strong>Expense Chart</strong><span>Income vs. expenses</span></span></button>
-      <button type="button" class="category-quick-btn" onclick="switchView('budget')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h10M18 8h2M4 16h4M12 16h8M16 5v6M8 13v6"/></svg></span><span class="quick-btn-text"><strong>Amount Settings</strong><span>Set monthly budget</span></span></button>
+      <button type="button" class="category-quick-btn" onclick="switchView('manual')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span><span class="quick-btn-text"><strong>手入力で追加</strong><span>支出を入力</span></span></button>
+      <button type="button" class="category-quick-btn" onclick="switchView('graph')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg></span><span class="quick-btn-text"><strong>支出グラフ</strong><span>収入と支出</span></span></button>
+      <button type="button" class="category-quick-btn" onclick="switchView('budget')"><span class="quick-btn-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h10M18 8h2M4 16h4M12 16h8M16 5v6M8 13v6"/></svg></span><span class="quick-btn-text"><strong>予算設定</strong><span>月ごとの予算を設定</span></span></button>
     </div>
     <div id="view-category" class="app-view active">
     <div class="section-header-row">
@@ -256,7 +256,7 @@
         <div class="cat-card-top"><span class="cat-icon-badge" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6"/></svg></span><span class="cat-pct-badge">{{ percent }}%</span></div>
         <span class="cat-name">{{ r.category_name }}</span>
         <strong class="cat-amount">¥{{ "{:,}".format(r.spent) }}</strong>
-        <span class="cat-count">{{ r.count|default(0) }} expense</span>
+        <span class="cat-count">{{ r.count|default(0) }}件</span>
         <div class="cat-bar-track" aria-label="{{ percent }}%"><div class="cat-bar-fill" style="width: {{ percent }}%"></div></div>
       </article>
       {% endfor %}
@@ -270,9 +270,9 @@
     {% endif %}
     <section class="category-expenses-section">
       <div class="section-header-row">
-        <h3 class="section-heading">Transactions</h3>
+        <h3 class="section-heading">取引</h3>
         <div class="category-filter-pills">
-          <a class="filter-pill{% if not selected_category %} active{% endif %}" href="/categories">All</a>
+          <a class="filter-pill{% if not selected_category %} active{% endif %}" href="/categories">すべて</a>
           {% for r in all_rows if r.spent > 0 %}<a class="filter-pill{% if selected_category == r.code %} active{% endif %}" href="/categories?category={{ r.code|urlencode }}">{{ r.category_name }}</a>{% endfor %}
         </div>
       </div>
@@ -290,11 +290,11 @@
     </section>
     </div>
     <section id="view-graph" class="app-view" style="display:none">
-      <div class="panel-header-box"><div><h2 class="view-title">This Year's Expense Chart</h2><p class="view-subtitle">Monthly expenses</p></div><button type="button" class="btn-text-link" onclick="switchView('category')">Go to categories →</button></div>
+      <div class="panel-header-box"><div><h2 class="view-title">今年の支出グラフ</h2><p class="view-subtitle">月別の支出</p></div><button type="button" class="btn-text-link" onclick="switchView('category')">カテゴリに戻る →</button></div>
       <div id="bar-chart-container" class="bar-chart-container"></div>
     </section>
-    <section id="view-manual" class="app-view" style="display:none"><div class="view-card-panel">Add an expense manually</div></section>
-    <section id="view-budget" class="app-view" style="display:none"><div class="view-card-panel">Please set your amount</div></section>
+    <section id="view-manual" class="app-view" style="display:none"><div class="view-card-panel">支出を手入力する</div></section>
+    <section id="view-budget" class="app-view" style="display:none"><div class="view-card-panel">金額を設定してください</div></section>
   </div>
 </section>
 <script>
@@ -302,11 +302,11 @@ const monthTotals = {{ months|tojson }};
 function switchView(name) {
   document.querySelectorAll('.cat-page .app-view').forEach(section => { section.style.display = section.id === 'view-' + name ? 'block' : 'none'; section.classList.toggle('active', section.id === 'view-' + name); });
 }
-const monthLabels = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+const monthLabels = ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'];
 const chartData = Array.from({length: 12}, (_, index) => ({label: monthLabels[index], total: Number((monthTotals.find(row => Number(row.month) === index + 1) || {}).total || 0)}));
 const maxTotal = Math.max(0, ...chartData.map(row => row.total));
 const scale = maxTotal > 0 ? Math.ceil(maxTotal / 4) * 4 : 4;
 const axisValues = [4, 3, 2, 1].map(value => Math.round(scale * value / 4));
-document.getElementById('bar-chart-container').innerHTML = '<div class="vchart-wrap"><div class="vchart-body"><div class="vchart-yaxis">' + axisValues.map(value => '<span>' + value.toLocaleString() + '</span>').join('') + '</div><div class="vchart-main"><div class="vchart-plot"><div class="vchart-bars">' + chartData.map(row => '<div class="vchart-group"><div class="vchart-pair"><div class="vchart-bar-col"><div class="vchart-bar expense" style="height:' + (row.total ? Math.max(4, Math.round(row.total/scale*204)) : 0) + 'px"></div></div></div></div>').join('') + '</div></div><div class="vchart-xlabels">' + chartData.map(row => '<span class="vchart-xlabel">' + row.label + '</span>').join('') + '</div></div></div><div class="vchart-legend"><span class="legend-item"><span class="legend-dot expense"></span>Expenses</span></div></div>';
+document.getElementById('bar-chart-container').innerHTML = '<div class="vchart-wrap"><div class="vchart-body"><div class="vchart-yaxis">' + axisValues.map(value => '<span>' + value.toLocaleString() + '</span>').join('') + '</div><div class="vchart-main"><div class="vchart-plot"><div class="vchart-bars">' + chartData.map(row => '<div class="vchart-group"><div class="vchart-pair"><div class="vchart-bar-col"><div class="vchart-bar expense" style="height:' + (row.total ? Math.max(4, Math.round(row.total/scale*204)) : 0) + 'px"></div></div></div></div>').join('') + '</div></div><div class="vchart-xlabels">' + chartData.map(row => '<span class="vchart-xlabel">' + row.label + '</span>').join('') + '</div></div></div><div class="vchart-legend"><span class="legend-item"><span class="legend-dot expense"></span>支出</span></div></div>';
 </script>
 {% endblock %}

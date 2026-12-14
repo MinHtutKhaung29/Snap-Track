@@ -1,13 +1,9 @@
 import json
-import os
-import sys
 import threading
 import time
+import unittest
 from contextlib import contextmanager
 from types import SimpleNamespace
-
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
-sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import HTTPException
 from fastapi.responses import RedirectResponse
@@ -187,7 +183,7 @@ def body_of(response):
     return json.loads(response.body.decode("utf-8"))
 
 
-users = [make_user("fail"), make_user("gate"), make_user("roll"), make_user("race"), make_user("iso"), make_user("edge")]
+CONFIRM_SCRIPT = r'''users = [make_user("fail"), make_user("gate"), make_user("roll"), make_user("race"), make_user("iso"), make_user("edge")]
 fail_user, gate_user, roll_user, race_user, iso_user, edge_user = users
 
 try:
@@ -441,4 +437,13 @@ finally:
 total = passed + len(failed)
 print()
 print("SCORE " + str(passed) + "/" + str(total))
-sys.exit(0 if not failed else 1)
+'''
+
+
+class ConfirmTests(unittest.TestCase):
+    def test_confirm_flow(self):
+        global passed, failed
+        passed = 0
+        failed = []
+        exec(CONFIRM_SCRIPT, globals())
+        self.assertEqual(failed, [], str(failed))

@@ -84,10 +84,10 @@
           <div class="commitment-amount">¥{{ "{:,}".format(r.next_amount) }}</div>
           <div class="commitment-details">
             <div class="commitment-detail"><span>分類</span><span class="commitment-detail-value">{{ r.category_name }}</span></div>
-            <div class="commitment-detail"><span>支払済み</span><span class="commitment-detail-value">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
+            <div class="commitment-detail"><span>支払い回数</span><span class="commitment-detail-value">{% if r.kind == "installment" %}{{ r.paid_count }} / {{ r.months }} 回{% else %}{{ r.paid_count }} 回{% endif %}</span></div>
             {% if r.kind == "installment" %}<div class="commitment-detail"><span>残り</span><span class="commitment-detail-value">{{ r.remaining }} 回</span></div>{% endif %}
           </div>
-          <p class="commitment-hint">支払ったら、チャットで支払い名を教えてください。</p>
+          <p class="commitment-hint">支払ったらチャットで送信</p>
         </li>
         {% endfor %}
       </ul>

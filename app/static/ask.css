@@ -21,7 +21,7 @@
 .msg.swipe .modal-x{position:absolute;top:6px;right:6px;width:36px;height:36px;border:0;border-radius:50%;background:var(--surface);color:var(--muted);font-family:inherit;font-size:18px;line-height:1;cursor:pointer}
 .msg.swipe .modal-x[hidden]{display:none}
 .msg.swipe .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:var(--t5);color:var(--muted)}
-.msg.swipe .foot button,.entry .foot button{min-height:36px;padding:0 6px;border:0;background:none;color:var(--muted);font-family:inherit;font-size:var(--t5);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.msg.swipe .foot button,.entry .foot button{min-width:44px;min-height:44px;padding:0 6px;border:0;background:none;color:var(--muted);font-family:inherit;font-size:var(--t5);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .veil{position:fixed;inset:0;z-index:60;background:rgba(15,23,42,.3);opacity:0;transition:opacity 160ms ease-out}
 .veil[data-shown=true]{opacity:1}
 body.modal-open{overflow:hidden}

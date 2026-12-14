@@ -54,7 +54,18 @@ PROPOSAL_MSG = {
     "role": "assistant",
     "body": "提案テキスト",
     "created_at": datetime.datetime(2026, 11, 29, 12, 2),
-    "payload": {"type": "proposal", "status": "pending"},
+    "payload": {
+        "type": "proposal",
+        "status": "pending",
+        "preview": {
+            "amount": 850,
+            "category": "食費",
+            "source": "ランチ",
+            "is_today": False,
+            "date_short": "11/29",
+            "reason": None,
+        },
+    },
 }
 
 ANSWER_MSG = {

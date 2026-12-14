@@ -1,5 +1,6 @@
 import os
 import sys
+import unittest
 from datetime import date
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
@@ -89,30 +90,13 @@ DATE_CASES = [
     ("先々月 ランチ 850", "2026-10-10", TURN, None),
 ]
 
-passed = 0
-failed = []
-total = len(AMOUNT_CASES) + len(DATE_CASES)
+class GateTests(unittest.TestCase):
+    def test_amount_error_cases(self):
+        for text, amount, expected in AMOUNT_CASES:
+            with self.subTest(text=text, amount=amount):
+                self.assertEqual(tools.record_amount_error(amount, text), expected)
 
-
-def check(label, got, want):
-    global passed
-    ok = got == want
-    passed += 1 if ok else 0
-    print(("PASS " if ok else "FAIL ") + label + "  got=" + repr(got) + "  want=" + repr(want))
-    if not ok:
-        failed.append((label, got, want))
-
-
-for text, amount, expected in AMOUNT_CASES:
-    check(repr(text) + " record_amount_error amount=" + str(amount), tools.record_amount_error(amount, text), expected)
-
-for text, model_date, turn_day, expected in DATE_CASES:
-    check(
-        repr(text) + " resolve_record_date model=" + str(model_date) + " turn=" + turn_day.isoformat(),
-        tools.resolve_record_date(text, model_date, turn_day),
-        expected,
-    )
-
-print()
-print("SCORE " + str(passed) + "/" + str(total))
-sys.exit(0 if passed == total else 1)
+    def test_record_date_cases(self):
+        for text, model_date, turn_day, expected in DATE_CASES:
+            with self.subTest(text=text, model_date=model_date, turn_day=turn_day):
+                self.assertEqual(tools.resolve_record_date(text, model_date, turn_day), expected)

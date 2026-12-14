@@ -356,6 +356,7 @@ def handle_turn(user_id, text, turn_key=None):
         return {
             "ok": False,
             "error": "quota",
+            "message": "本日のAI利用上限に達しました。上限は明日リセットされます。",
             "retryable": False,
             "key": turn_key,
             "user_message_id": anchor["message_id"],
@@ -872,6 +873,8 @@ def prepare_creation(text, name, args):
 
 
 def prepare_record(text, turn_day, name, args):
+    if not isinstance(args, dict):
+        return {"kind": "reply", "body": INVALID_BODY, "payload": {"type": "error", "code": "invalid"}}
     error = toolbox.record_amount_error(args.get("amount"), text)
     if error == "amount_missing":
         return {"kind": "reply", "body": AMOUNT_ASK_BODY, "payload": {"type": "error", "code": error}}

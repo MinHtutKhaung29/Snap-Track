@@ -1,9 +1,16 @@
-from fastapi import APIRouter, Form, Request
+import threading
+import time
+
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from app.shared import auth, csrf
 
 router = APIRouter()
+RATE_LIMIT = 5
+RATE_WINDOW_SECONDS = 60
+_attempts = {}
+_attempts_lock = threading.Lock()
 
 ERRORS = {
     "invalid_credentials": "メールアドレスかパスワードが違います。",
@@ -13,6 +20,19 @@ ERRORS = {
     "password_mismatch": "パスワードが一致しません。",
     "email_taken": "このメールアドレスは既に登録されています。",
 }
+
+
+def allow_auth_attempt(request):
+    key = (request.url.path, request.client.host if request.client else "unknown")
+    now = time.monotonic()
+    with _attempts_lock:
+        started, count = _attempts.get(key, (now, 0))
+        if now - started >= RATE_WINDOW_SECONDS:
+            started, count = now, 0
+        if count >= RATE_LIMIT:
+            return False
+        _attempts[key] = (started, count + 1)
+        return True
 
 
 @router.get("/login")
@@ -35,6 +55,8 @@ def login_submit(
     csrf_token: str = Form(""),
 ):
     csrf.verify_token(request, csrf_token)
+    if not allow_auth_attempt(request):
+        raise HTTPException(status_code=429, detail="too_many_attempts")
     user = auth.authenticate(email, password)
     if user is None:
         return request.app.state.templates.TemplateResponse(
@@ -68,6 +90,8 @@ def register_submit(
     csrf_token: str = Form(""),
 ):
     csrf.verify_token(request, csrf_token)
+    if not allow_auth_attempt(request):
+        raise HTTPException(status_code=429, detail="too_many_attempts")
     if password != password_confirm:
         code = "password_mismatch"
     else:

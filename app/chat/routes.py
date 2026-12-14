@@ -97,6 +97,7 @@ def _turn_response(request, user_id, result, csrf_token, status_code=200):
             "ok": bool(result.get("ok")),
             "type": result.get("type"),
             "error": result.get("error"),
+            "message": result.get("message"),
             "retryable": bool(result.get("retryable")),
             "turn_key": result.get("key"),
             "user_message_id": result.get("user_message_id"),
