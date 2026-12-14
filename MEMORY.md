@@ -68,3 +68,16 @@ Snap-Track: a spending tracker where you type or photograph a payment in one cha
 - A stray instance still listens on 8011 (old code); needs an owner decision, not a silent kill.
 - Design review still open: the desktop sidebar has a dead zone between the three items and the account row; the header `h1` duplicates the active nav label on desktop.
 - 2026-12-10: **Repository cleanup and notes saved** — added ignore rules, moved temporary junk to `.pi/trash/` rather than deleting it, and confirmed two stray worktree commits (`b48d068` and `2ed97a4`) contain docs already present here. The cleanup notes and sync records are in `docs/handoff/`.
+
+## Current Snapshot (2026-12-12)
+Snap-Track records spending from chat or payment photos, tracks bills and installments, and answers money questions from saved records.
+
+### Done Today
+- Added the real-photo test in commit `200f7d1`, pushed `fix/category-style`, opened PR #15, and verified the full suite: 81 passed.
+- Confirmed the six real photos exist and the claimed receipt-filename dot bug does not.
+- Left the owner's earlier docs in the PR and about 80 loose untracked docs untouched.
+
+### Next
+- Get review for PR #15.
+- Decide how to handle the loose untracked docs.
+- Update this notebook after the PR decision.

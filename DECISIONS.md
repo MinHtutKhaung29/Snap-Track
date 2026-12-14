@@ -405,3 +405,8 @@
 - **What:** restarted the local app process on port 8010 because it still held the old Gemini key.
 - **Why:** `load_dotenv` uses `override=False`, so the already-running server kept the old key from its startup environment instead of reading the updated `.env` until restarted.
 - **Files:** `app/shared/config.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-12 — Real-photo test pushed and PR #15 opened
+- **What:** pushed test `200f7d1` on `fix/category-style`; PR #15 is open, and the full suite passes with 81 tests.
+- **Why:** verified the six real photos are present and the claimed receipt-filename dot bug is not real; the earlier owner docs remain in the PR, and loose untracked docs stay untouched.
+- **Files:** `tests/test_p005_real_photos.py`, `MEMORY.md`, `DECISIONS.md`
