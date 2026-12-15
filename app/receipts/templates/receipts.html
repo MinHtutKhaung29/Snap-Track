@@ -76,16 +76,24 @@
           <form class="pending-save-form" action="/receipts/{{ item.id }}/save" method="post">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <input type="hidden" name="shop" value="{{ item.shop or '' }}">
-            <input type="hidden" name="category_code" value="{{ item.category_code or '' }}">
+            {% if not item.caption_proposal %}<input type="hidden" name="category_code" value="{{ item.category_code or '' }}">{% endif %}
             <div class="pending-fields">
               <label class="pending-field">
                 <span>金額</span>
                 <input class="receipt-amount-input" type="number" name="amount" min="0" step="1" value="{{ item.amount if item.amount is not none else '' }}" inputmode="numeric">
               </label>
               <label class="pending-field">
-                <span>日付</span>
+                <span>日付{% if item.caption_proposal %}（編集できます）{% endif %}</span>
                 <input class="receipt-date-input" type="date" name="date" value="{{ item.date or '' }}">
               </label>
+              {% if item.caption_proposal %}
+              <label class="pending-field">
+                <span>費目</span>
+                <select name="category_code" aria-label="費目">
+                  {% for category in categories %}<option value="{{ category.code }}" {% if category.code == item.category_code %}selected{% endif %}>{{ category.category_name }}</option>{% endfor %}
+                </select>
+              </label>
+              {% endif %}
             </div>
             <div class="pending-actions">
               <button class="receipt-save" type="submit">保存する</button>

@@ -74,6 +74,42 @@ SCHEMA = {
 }
 
 
+def parse_purchase_caption(value):
+    if not isinstance(value, str):
+        return None, None
+    text = value.strip()
+    if len(text) > 32:
+        return None, None
+    if re.fullmatch(r"(?i)i bought this[.!?]*", text):
+        return "purchase", None
+    normalized = text.translate(str.maketrans("０１２３４５６７８９", "0123456789"))
+    match = re.fullmatch(r"(?:¥|￥)?([1-9][0-9]{0,2}(?:,[0-9]{3})*|[1-9][0-9]*)(?:円)?", normalized)
+    if not match:
+        return None, None
+    digits = match.group(1).replace(",", "")
+    if len(digits) > len(str(MAX_AMOUNT)):
+        return None, None
+    amount = int(digits)
+    return ("amount", amount) if valid_yen_amount(amount) else (None, None)
+
+
+def valid_yen_amount(value):
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MAX_AMOUNT
+
+
+def valid_caption_proposal(result):
+    return (
+        isinstance(result, dict)
+        and result.get("is_payment") is False
+        and result.get("single_payment") is False
+        and result.get("evidence_type") == "other"
+        and isinstance(result.get("purchase_photo_kind"), str)
+        and result.get("purchase_photo_kind") in {"beverage_item", "single_item", "single_price_tag"}
+        and "visible_price" in result
+        and (result["visible_price"] is None or valid_yen_amount(result["visible_price"]))
+    )
+
+
 def photo_gate(extracted):
     if not isinstance(extracted, dict):
         return False, "invalid"
@@ -101,8 +137,31 @@ def photo_gate(extracted):
         return False, "future_date"
     return True, "ok"
 
+PURCHASE_SCHEMA = {
+    **SCHEMA,
+    "properties": {
+        **SCHEMA["properties"],
+        "purchase_photo_kind": {"type": "string", "enum": ["beverage_item", "single_item", "single_price_tag", "ineligible"]},
+        "visible_price": {"type": "integer", "nullable": True},
+    },
+    "required": SCHEMA["required"] + ["purchase_photo_kind", "visible_price"],
+}
 
-def read_receipt(relative_path):
+PURCHASE_PROMPT = PROMPT + (
+    "\\nAlso classify purchase-photo evidence without changing any payment fields. A single clearly identifiable beverage product, "
+    "including a simple labeled bottle illustration, drawing, or photo, is eligible even when no price is visible: "
+    "set purchase_photo_kind=beverage_item and visible_price=null. A single clearly identifiable non-beverage product "
+    "or illustration with no visible price is eligible as purchase_photo_kind=single_item. A single clearly labeled "
+    "price tag with one readable whole-yen price is eligible as purchase_photo_kind=single_price_tag. Set visible_price "
+    "only to one whole-yen price visibly labeled on that item or tag; otherwise set it to null. Missing price alone is "
+    "not a reason to mark an image ineligible. Set purchase_photo_kind=ineligible only for payment evidence (including "
+    "multiple or unclear payments), screenshots, invoices, pending or declined payments, carts, lists, refunds, "
+    "multiple items or an unclear photo, or a price that is shown but unreadable or contradictory. Never treat a product "
+    "price as an amount paid, and do not change is_payment, single_payment, or evidence_type to make a purchase item eligible."
+)
+
+
+def read_receipt(relative_path, caption_eligible=False):
     path = absolute_path(relative_path)
     if not os.path.exists(path):
         raise ai.AIError("missing_file", relative_path)
@@ -117,5 +176,7 @@ def read_receipt(relative_path):
             ],
         }
     ]
-    raw = ai.generate_raw(SYSTEM, contents, schema=SCHEMA)
+    if caption_eligible:
+        contents[0]["parts"][0]["text"] = PURCHASE_PROMPT
+    raw = ai.generate_raw(SYSTEM, contents, schema=PURCHASE_SCHEMA if caption_eligible else SCHEMA)
     return json.loads(raw)

@@ -81,3 +81,18 @@ Snap-Track records spending from chat or payment photos, tracks bills and instal
 - Get review for PR #15.
 - Decide how to handle the loose untracked docs.
 - Update this notebook after the PR decision.
+
+## HU-3 candidate evidence (2026-12-15)
+- Retry 4 changed only `tests/test_heavy_user.py`'s bottle fixture to show a cap, neck, body and outlined label. `tests.test_heavy_user` passed 26/32 with six skips, the requested focused group passed 45/45, and full discovery passed 134 tests with 7 skips.
+- A real direct `extract.read_receipt(..., caption_eligible=True)` provider probe on the redrawn bottle still returned `purchase_photo_kind=ineligible`, `visible_price=null`, `is_payment=false`, `single_payment=false`, `evidence_type=other`. The price tag control remained `single_price_tag` with price 500. Provider/model: `gemini-3.1-flash-lite`.
+- The previous live browser run on the original fixture submitted one multipart upload with same-form `message=200` and was refused with `支払いの写真ではありませんでした。`. The browser was not rerun after the fixture redraw; S01 browser acceptance and S04 live acceptance are not claimed. Merge remains blocked.
+- Report: `docs/reviews/heavy-user-fix.html`. Sanitized probe JSON and prior screenshots/logs are private under `documents/_extract/heavy-user-hu3/`. The latest evidence report is in the lane output directory.
+- Six scenario skips remain open: S06, S07, S21, S23, S28 and S31.
+- Retry 5 clarified `PURCHASE_PROMPT` so a single identifiable beverage drawing/photo with no visible price is eligible without altering payment fields or the server payment gate. The real provider returned `beverage_item`/null price for the bottle and `single_price_tag`/500 for the tag. Live S01 and S04 browser assertions passed, including pending review, confirm, linked source row, replay and reload; photo-only refusal, separate-send controls, and paid-photo review also passed. The live Playwright run completed 47/47 checks using `gemini-3.1-flash-lite`.
+- The paid-photo fixture now uses legible large text; the real provider extracted payment=true, single_payment=true, 1280 and 2026-12-15. The earlier retry-4 report statements that S01/S04 were not proven and the initial retry-5 paid-photo limitation are superseded by this final run. Sanitized report, screenshots and recordings are under `documents/_extract/heavy-user-hu3/`; final review HTML: `docs/reviews/heavy-user-fix.html`.
+- Desktop 1280px and mobile 390px report renders show no horizontal overflow and no scanned secret markers. Six HeavyUser scenarios remain skipped: S06, S07, S21, S23, S28 and S31.
+
+## HU-4 candidate hardening (2026-12-15)
+- Embedded the two sanitized screenshots in the review HTML as data URLs so the candidate document is standalone without packaging ignored evidence.
+- Bounded caption text and numeric digit count before integer conversion; malformed provider kind and price fields now refuse and trigger existing upload cleanup. Regression coverage verifies long-caption ordinary-upload fallback and refusal cleanup with no rows.
+- Removed trailing whitespace in the heavy-user browser runner. The candidate remains review-only and has no merge URL.
