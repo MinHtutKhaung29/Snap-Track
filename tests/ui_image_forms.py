@@ -37,7 +37,7 @@ def upload(page, path):
     if "/chat" not in page.url:
         page.goto(BASE + "/chat", wait_until="networkidle")
     page.set_input_files('input[name="photo"]', path)
-    page.wait_for_url("**/chat", timeout=240000)
+    page.wait_for_url("**/receipts", timeout=240000)
     page.wait_for_load_state("networkidle", timeout=120000)
     page.wait_for_timeout(400)
 
@@ -74,25 +74,32 @@ def main():
         uidv = uid(EMAIL)
 
         upload(page, os.path.join(FIX, "payment_screenshot.png"))
-        shot(page, "01-saved.png")
+        shot(page, "01-pending.png")
         body = page.content()
         rows = db.fetch_all(
             "SELECT amount, source_kind, receipt_id, category_id FROM transactions "
             "WHERE user_id = %s AND deleted_at IS NULL",
             (uidv,),
         )
-        record("the photo saves without a form", len(rows) == 1)
-        record("the amount read from the photo is saved", len(rows) == 1 and int(rows[0]["amount"]) == 3200, rows)
-        record("the row is linked to its receipt", len(rows) == 1 and rows[0]["receipt_id"] is not None and rows[0]["source_kind"] == "photo", rows)
-        record("the card offers only undo", "元に戻す" in body and "この内容で記録しますか" not in body and 'action="/chat/confirm/' not in body)
-        record("no review page is shown", "/receipts?manual" not in page.url)
+        receipt = db.fetch_one("SELECT receipt_id FROM receipts WHERE user_id = %s ORDER BY receipt_id DESC LIMIT 1", (uidv,))
+        record("the photo waits for review without a transaction", len(rows) == 0, rows)
+        record("the waiting card shows extracted details", receipt is not None and page.locator(f"#pending-receipt-{receipt['receipt_id']}").count() == 1 and "3200" in body)
+        record("the chat says the photo awaits review", "確認待ち" in body)
+        page.locator(f"#pending-receipt-{receipt['receipt_id']} .receipt-save").click()
+        page.wait_for_load_state("networkidle")
+        rows_after = db.fetch_all(
+            "SELECT amount, source_kind, receipt_id, category_id FROM transactions "
+            "WHERE user_id = %s AND deleted_at IS NULL",
+            (uidv,),
+        )
+        record("save creates one linked expense", len(rows_after) == 1 and int(rows_after[0]["amount"]) == 3200 and rows_after[0]["receipt_id"] == receipt["receipt_id"] and rows_after[0]["source_kind"] == "photo", rows_after)
+        record("save removes the waiting card", page.locator(f"#pending-receipt-{receipt['receipt_id']}").count() == 0)
 
         page.reload(wait_until="networkidle")
-        cards = page.locator("#thread .bot.entry").count()
-        rows_after = db.fetch_all(
+        rows_after_reload = db.fetch_all(
             "SELECT txn_id FROM transactions WHERE user_id = %s AND deleted_at IS NULL", (uidv,)
         )
-        record("a reload keeps exactly one card and one row", cards == 1 and len(rows_after) == 1, "cards=" + str(cards) + " rows=" + str(len(rows_after)))
+        record("a reload keeps exactly one saved row", len(rows_after_reload) == 1, "rows=" + str(len(rows_after_reload)))
 
         upload(page, os.path.join(FIX, "not_payment.png"))
         shot(page, "02-not-payment.png")
@@ -104,8 +111,8 @@ def main():
         record("the chat says it could not read the photo", "写真を自動で記録できませんでした" in body)
         record("no form or retry chip appears", page.locator('.ask input[name="amount"]').count() == 0 and page.locator('.chips').count() == 0)
 
-        page.goto(BASE + "/receipts?manual=1", wait_until="networkidle")
-        record("the receipts page has no manual editor", page.locator('input[name="amount"]').count() == 0 and page.locator('form[action^="/receipts/"]').count() == 0)
+        page.goto(BASE + "/receipts", wait_until="networkidle")
+        record("the receipts page shows no card after save", page.locator(".pending-receipt-card").count() == 0)
         shot(page, "03-receipts.png")
 
         page.goto(BASE + "/chat", wait_until="networkidle")

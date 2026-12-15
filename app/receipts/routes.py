@@ -25,9 +25,17 @@ REFUSAL_BODY = "写真を自動で記録できませんでした。金額とお�
 ERROR_MESSAGES = {
     "missing_date": "日付を入れてください",
     "invalid": "入力内容を確認してください",
-    "upload": "画像を読み込めませんでした",
+    "upload": "写真を自動で記録できませんでした。金額とお店を送ってください。",
+    "empty": "写真を選んでください。",
     "too_large": "画像が大きすぎます（12 MiBまで）",
-    "not_an_image": "画像ファイルではありません",
+    "not_an_image": "画像ファイルではありません。",
+    "too_small": "画像が小さすぎます。",
+    "not_payment": "支払いの写真ではありませんでした。",
+    "multi_payment": "複数の支払いが写っています。",
+    "missing_amount": "金額を読み取れませんでした。",
+    "invalid_amount": "金額を読み取れませんでした。",
+    "invalid_date": "日付を読み取れませんでした。",
+    "future_date": "日付を読み取れませんでした。",
     "quota": "本日の読み取り回数の上限に達しました",
 }
 
@@ -67,7 +75,7 @@ async def _parse_form(request, max_bytes):
 QUEUE_SQL = (
     "SELECT r.receipt_id, r.image_path, r.uploaded_at, r.read_status, r.extracted "
     "FROM receipts r WHERE r.user_id = %s AND r.discarded_at IS NULL "
-    "AND r.read_status IN ('done','failed') "
+    "AND r.read_status = 'done' "
     "AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.receipt_id = r.receipt_id AND t.deleted_at IS NULL) "
     "ORDER BY r.uploaded_at"
 )
@@ -87,11 +95,17 @@ def _pending(user_id):
         data = row["extracted"]
         if isinstance(data, str):
             try:
-                row["data"] = json.loads(data)
+                data = json.loads(data)
             except ValueError:
-                row["data"] = {}
-        else:
-            row["data"] = data or {}
+                data = {}
+        data = data or {}
+        row["id"] = row["receipt_id"]
+        row["image_url"] = f"/receipts/{row['receipt_id']}/image"
+        row["amount"] = data.get("amount")
+        row["date"] = data.get("date")
+        row["shop"] = data.get("shop") or data.get("source")
+        row["category_code"] = data.get("category_code")
+        row["data"] = data
     return rows
 
 
@@ -150,6 +164,7 @@ def _render_queue(request, user, error_message=None, override=None, status_code=
         {
             "user": user,
             "receipts": _saved_receipts(user["user_id"]),
+            "pending": _pending(user["user_id"]),
             "error_message": error_message,
             "csrf_token": csrf.issue_token(request),
         },
@@ -202,11 +217,11 @@ def upload(request: Request):
         (user["user_id"], upload_key),
     )
     if existing is not None:
-        return RedirectResponse("/chat", status_code=303)
+        return RedirectResponse("/receipts", status_code=303)
     try:
         relative, size, dimensions = storage.save_receipt_image(data)
-    except storage.UploadError:
-        return _refuse_in_chat(user["user_id"])
+    except storage.UploadError as exc:
+        return _refuse_in_chat(user["user_id"], ERROR_MESSAGES.get(str(exc), ERROR_MESSAGES["upload"]))
     if not ai.reserve_quota(user["user_id"]):
         _remove_file(relative)
         return _refuse_in_chat(user["user_id"], ERROR_MESSAGES["quota"])
@@ -215,23 +230,10 @@ def upload(request: Request):
     except Exception:
         _remove_file(relative)
         return _refuse_in_chat(user["user_id"])
-    ok, _ = extract.photo_gate(result)
+    ok, reason = extract.photo_gate(result)
     if not ok:
         _remove_file(relative)
-        return _refuse_in_chat(user["user_id"])
-    raw_category = result.get("category_code")
-    category_code = raw_category if raw_category in toolbox.EXPENSE_CODES else "other"
-    args = {
-        "amount": result.get("amount"),
-        "date": result.get("date"),
-        "source": result.get("source"),
-        "category_code": category_code,
-    }
-    try:
-        normalized = toolbox.validate("record_expense", args)
-    except toolbox.ToolError:
-        _remove_file(relative)
-        return _refuse_in_chat(user["user_id"])
+        return _refuse_in_chat(user["user_id"], ERROR_MESSAGES.get(reason, ERROR_MESSAGES["upload"]))
     try:
         with db.cursor(commit=True) as cur:
             cur.execute(
@@ -239,25 +241,21 @@ def upload(request: Request):
                 "VALUES (%s, %s, %s, 'done', %s)",
                 (user["user_id"], upload_key, relative, json.dumps(result, ensure_ascii=False)),
             )
-            receipt_id = cur.lastrowid
-            saved = service.save_in_cursor(
-                cur, normalized, user["user_id"], source_kind="photo", receipt_id=receipt_id
-            )
             service.insert_reply(
                 cur,
                 user["user_id"],
-                "記録しました: " + service.describe(saved),
-                {"type": "saved", "txn": saved},
+                "写真を確認待ちにしました。内容を確認して保存してください。",
+                {"type": "text"},
             )
     except mysql.connector.IntegrityError as exc:
         _remove_file(relative)
         if exc.errno == 1062:
-            return RedirectResponse("/chat", status_code=303)
+            return RedirectResponse("/receipts", status_code=303)
         raise
     except Exception:
         _remove_file(relative)
         raise
-    return RedirectResponse("/chat", status_code=303)
+    return RedirectResponse("/receipts", status_code=303)
 
 
 @router.get("/receipts/{receipt_id}/image")
@@ -293,7 +291,8 @@ def save(
     if user is None:
         return RedirectResponse("/login", status_code=303)
     row = db.fetch_one(
-        "SELECT receipt_id, extracted FROM receipts WHERE receipt_id = %s AND user_id = %s AND discarded_at IS NULL",
+        "SELECT receipt_id, extracted FROM receipts WHERE receipt_id = %s AND user_id = %s "
+        "AND discarded_at IS NULL AND read_status = 'done'",
         (receipt_id, user["user_id"]),
     )
     if not row:
@@ -326,11 +325,28 @@ def save(
         return _render_queue(
             request, user, error_message=ERROR_MESSAGES["invalid"], override=kept, status_code=400
         )
-    saved = toolbox.execute("record_expense", normalized, user["user_id"])
-    db.execute(
-        "UPDATE transactions SET receipt_id = %s, source_kind = 'photo' WHERE txn_id = %s AND user_id = %s",
-        (receipt_id, saved["txn_id"], user["user_id"]),
-    )
+    with db.cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT receipt_id FROM receipts WHERE receipt_id = %s AND user_id = %s "
+            "AND discarded_at IS NULL AND read_status = 'done' FOR UPDATE",
+            (receipt_id, user["user_id"]),
+        )
+        locked = cur.fetchone()
+        if not locked:
+            return RedirectResponse("/receipts", status_code=303)
+        cur.execute(
+            "SELECT txn_id FROM transactions WHERE receipt_id = %s AND user_id = %s AND deleted_at IS NULL",
+            (receipt_id, user["user_id"]),
+        )
+        if cur.fetchone():
+            return RedirectResponse("/receipts", status_code=303)
+        saved = service.save_in_cursor(
+            cur, normalized, user["user_id"], source_kind="photo", receipt_id=receipt_id
+        )
+        cur.execute(
+            "UPDATE receipts SET read_status = 'done' WHERE receipt_id = %s AND user_id = %s",
+            (receipt_id, user["user_id"]),
+        )
     return RedirectResponse("/receipts", status_code=303)
 
 

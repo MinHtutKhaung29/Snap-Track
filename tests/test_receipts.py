@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 
-from app.chat import routes as chat_routes, service, tools
+from app.chat import service, tools
 from app.main import app as main_app
 from app.receipts import extract, routes as receipt_routes, storage
 from app.shared import auth, db
@@ -129,12 +129,55 @@ class TestReceipts(unittest.TestCase):
         return uid
 
     def post_photo(self, uid, key, token="tok"):
+        return self.post_photo_data(uid, key, self.jpeg, token)
+
+    def post_photo_data(self, uid, key, data, token="tok"):
         body, ctype = multipart_body(
             {"csrf_token": token, "upload_key": key},
-            file_field=("photo", "receipt.jpg", "image/jpeg", self.jpeg),
+            file_field=("photo", "receipt.jpg", "image/jpeg", data),
         )
         req = FakeRequest(uid=uid, token=token, path="/receipts/upload", body=body, content_type=ctype)
         return run_upload(req)
+
+    def assert_upload_refusal_message(self, uid, expected):
+        messages = [
+            "写真を選んでください。",
+            "画像ファイルではありません。",
+            "画像が大きすぎます（12 MiBまで）",
+            "画像が小さすぎます。",
+        ]
+        body = db.fetch_one("SELECT body FROM chat_message WHERE user_id = %s", (uid,))["body"]
+        self.assertEqual(body, expected)
+        for message in messages:
+            if message != expected:
+                self.assertNotEqual(body, message)
+
+    def test_empty_upload_has_own_refusal_message(self):
+        uid = self.make_user("empty-upload")
+        self.post_photo_data(uid, upload_key(40), b"")
+        self.assert_upload_refusal_message(uid, "写真を選んでください。")
+
+    def test_non_image_upload_has_own_refusal_message(self):
+        uid = self.make_user("invalid-image")
+        self.post_photo_data(uid, upload_key(41), b"not an image")
+        self.assert_upload_refusal_message(uid, "画像ファイルではありません。")
+
+    def test_oversized_upload_has_own_refusal_message(self):
+        uid = self.make_user("oversized-upload")
+        original_max = receipt_routes.settings.upload_max_bytes
+        receipt_routes.settings.upload_max_bytes = len(self.jpeg) - 1
+        try:
+            self.post_photo(uid, upload_key(42))
+        finally:
+            receipt_routes.settings.upload_max_bytes = original_max
+        self.assert_upload_refusal_message(uid, "画像が大きすぎます（12 MiBまで）")
+
+    def test_small_image_has_own_refusal_message(self):
+        uid = self.make_user("small-image")
+        image = io.BytesIO()
+        Image.new("RGB", (100, 100), "white").save(image, "JPEG")
+        self.post_photo_data(uid, upload_key(43), image.getvalue())
+        self.assert_upload_refusal_message(uid, "画像が小さすぎます。")
 
     def clear_result(self):
         return {
@@ -147,46 +190,46 @@ class TestReceipts(unittest.TestCase):
             "category_code": "food",
         }
 
-    def test_clear_photo_saves_and_shows_on_reload(self):
+    def test_clear_photo_waits_for_review_then_saves_once(self):
         uid = self.make_user("clear")
         with mock_extractor(self.clear_result()):
             res = self.post_photo(uid, upload_key(1))
         self.assertEqual(res.status_code, 303)
-        self.assertEqual(res.headers.get("location"), "/chat")
+        self.assertEqual(res.headers.get("location"), "/receipts")
 
         receipts = db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))
         self.assertEqual(len(receipts), 1)
         self.assertEqual(receipts[0]["read_status"], "done")
         self.assertEqual(receipts[0]["upload_key"], upload_key(1))
+        self.assertTrue(os.path.exists(storage.absolute_path(receipts[0]["image_path"])))
+        self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))), 0)
 
+        msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
+        self.assertEqual(len(msgs), 1)
+        self.assertEqual(msgs[0]["role"], "assistant")
+        self.assertIn("確認待ち", msgs[0]["body"])
+        payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
+        self.assertEqual(payload.get("type"), "text")
+
+        rcpt_res = receipt_routes.queue(FakeRequest(uid=uid, token="tok", path="/receipts"))
+        rcpt_html = rcpt_res.body.decode("utf-8")
+        self.assertEqual(rcpt_res.status_code, 200)
+        self.assertIn("確認待ち", rcpt_html)
+        self.assertIn(f"/receipts/{receipts[0]['receipt_id']}/image", rcpt_html)
+        self.assertIn(f'action="/receipts/{receipts[0]["receipt_id"]}/save"', rcpt_html)
+        self.assertIn(f'action="/receipts/{receipts[0]["receipt_id"]}/discard"', rcpt_html)
+
+        save_request = FakeRequest(uid=uid, token="tok", path=f"/receipts/{receipts[0]['receipt_id']}/save")
+        saved = receipt_routes.save(
+            save_request, receipts[0]["receipt_id"], amount="680", date=self.today,
+            shop="セブン-イレブン", category_code="food", csrf_token="tok"
+        )
+        self.assertEqual(saved.status_code, 303)
         txns = db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))
         self.assertEqual(len(txns), 1)
         self.assertEqual(txns[0]["source_kind"], "photo")
         self.assertEqual(txns[0]["receipt_id"], receipts[0]["receipt_id"])
         self.assertEqual(int(txns[0]["amount"]), 680)
-
-        msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
-        self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs[0]["role"], "assistant")
-        payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
-        self.assertEqual(payload.get("type"), "saved")
-        self.assertEqual(payload.get("txn", {}).get("txn_id"), txns[0]["txn_id"])
-
-        chat_res = chat_routes.chat_page(FakeRequest(uid=uid, token="tok", path="/chat"))
-        html = chat_res.body.decode("utf-8")
-        self.assertIn("680", html)
-        self.assertIn("セブン-イレブン", html)
-        self.assertIn('name="upload_key"', html)
-
-        rcpt_res = receipt_routes.queue(FakeRequest(uid=uid, token="tok", path="/receipts"))
-        rcpt_html = rcpt_res.body.decode("utf-8")
-        self.assertEqual(rcpt_res.status_code, 200)
-        self.assertIn("写真はチャットのカメラから送れます。記録した写真はここで見られます。", rcpt_html)
-        self.assertIn(f"/receipts/{receipts[0]['receipt_id']}/image", rcpt_html)
-        main_html = rcpt_html.split("<main", 1)[1].split("</main>", 1)[0]
-        self.assertNotIn("<form", main_html)
-        self.assertNotIn("保存する", main_html)
-        self.assertNotIn("捨てる", main_html)
 
     def test_users_cannot_read_each_others_receipt_data_or_images(self):
         user_a = self.make_user("isolation-a")
@@ -250,23 +293,75 @@ class TestReceipts(unittest.TestCase):
             first = self.post_photo(uid, key)
             second = self.post_photo(uid, key)
         self.assertEqual(first.status_code, 303)
-        self.assertEqual(first.headers.get("location"), "/chat")
+        self.assertEqual(first.headers.get("location"), "/receipts")
         self.assertEqual(second.status_code, 303)
-        self.assertEqual(second.headers.get("location"), "/chat")
+        self.assertEqual(second.headers.get("location"), "/receipts")
 
         receipts = db.fetch_all("SELECT * FROM receipts WHERE user_id = %s", (uid,))
         txns = db.fetch_all("SELECT * FROM transactions WHERE user_id = %s", (uid,))
         msgs = db.fetch_all("SELECT * FROM chat_message WHERE user_id = %s", (uid,))
         self.assertEqual(len(receipts), 1)
-        self.assertEqual(len(txns), 1)
+        self.assertEqual(len(txns), 0)
         self.assertEqual(len(msgs), 1)
+
+    def test_saving_a_receipt_twice_creates_only_one_expense(self):
+        uid = self.make_user("save-twice")
+        with mock_extractor(self.clear_result()):
+            self.post_photo(uid, upload_key(3))
+        receipt = db.fetch_one("SELECT receipt_id FROM receipts WHERE user_id = %s", (uid,))
+        receipt_id = receipt["receipt_id"]
+        for _ in range(2):
+            response = receipt_routes.save(
+                FakeRequest(uid=uid, token="tok", path=f"/receipts/{receipt_id}/save"),
+                receipt_id, amount="680", date=self.today, shop="セブン-イレブン",
+                category_code="food", csrf_token="tok"
+            )
+            self.assertEqual(response.status_code, 303)
+        txns = db.fetch_all("SELECT * FROM transactions WHERE user_id = %s AND receipt_id = %s", (uid, receipt_id))
+        self.assertEqual(len(txns), 1)
+
+    def test_foreign_user_cannot_save_or_discard_receipt(self):
+        owner = self.make_user("owner")
+        other = self.make_user("other")
+        with mock_extractor(self.clear_result()):
+            self.post_photo(owner, upload_key(4))
+        receipt = db.fetch_one("SELECT receipt_id FROM receipts WHERE user_id = %s", (owner,))
+        receipt_id = receipt["receipt_id"]
+        save_response = receipt_routes.save(
+            FakeRequest(uid=other, token="tok", path=f"/receipts/{receipt_id}/save"),
+            receipt_id, amount="680", date=self.today, shop="セブン-イレブン",
+            category_code="food", csrf_token="tok"
+        )
+        discard_response = receipt_routes.discard(
+            FakeRequest(uid=other, token="tok", path=f"/receipts/{receipt_id}/discard"),
+            receipt_id, csrf_token="tok"
+        )
+        self.assertEqual(save_response.status_code, 303)
+        self.assertEqual(discard_response.status_code, 303)
+        self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE receipt_id = %s", (receipt_id,))), 0)
+        self.assertIsNone(db.fetch_one("SELECT discarded_at FROM receipts WHERE receipt_id = %s", (receipt_id,))["discarded_at"])
+
+    def test_discard_marks_receipt_without_creating_expense(self):
+        uid = self.make_user("discard")
+        with mock_extractor(self.clear_result()):
+            self.post_photo(uid, upload_key(5))
+        receipt = db.fetch_one("SELECT receipt_id FROM receipts WHERE user_id = %s", (uid,))
+        receipt_id = receipt["receipt_id"]
+        for _ in range(2):
+            response = receipt_routes.discard(
+                FakeRequest(uid=uid, token="tok", path=f"/receipts/{receipt_id}/discard"),
+                receipt_id, csrf_token="tok"
+            )
+            self.assertEqual(response.status_code, 303)
+        self.assertIsNotNone(db.fetch_one("SELECT discarded_at FROM receipts WHERE receipt_id = %s", (receipt_id,))["discarded_at"])
+        self.assertEqual(len(db.fetch_all("SELECT * FROM transactions WHERE receipt_id = %s", (receipt_id,))), 0)
 
     def test_multi_payment_and_unpaid_write_zero_rows_and_one_text(self):
         cases = [
-            ("multi", dict(self.clear_result(), single_payment=False, amount=None)),
-            ("unpaid", dict(self.clear_result(), is_payment=False)),
+            ("multi", dict(self.clear_result(), single_payment=False, amount=None), "複数の支払いが写っています。"),
+            ("unpaid", dict(self.clear_result(), is_payment=False), "支払いの写真ではありませんでした。"),
         ]
-        for idx, (tag, result) in enumerate(cases, start=10):
+        for idx, (tag, result, message) in enumerate(cases, start=10):
             uid = self.make_user(tag)
             saved_paths = []
             orig_save = storage.save_receipt_image
@@ -292,7 +387,7 @@ class TestReceipts(unittest.TestCase):
             self.assertEqual(len(msgs), 1, msg=tag)
             payload = json.loads(msgs[0]["payload"]) if isinstance(msgs[0]["payload"], str) else msgs[0]["payload"]
             self.assertEqual(payload.get("type"), "text", msg=tag)
-            self.assertEqual(msgs[0]["body"], receipt_routes.REFUSAL_BODY, msg=tag)
+            self.assertEqual(msgs[0]["body"], message, msg=tag)
             self.assertEqual(len(saved_paths), 1, msg=tag)
             self.assertFalse(os.path.exists(storage.absolute_path(saved_paths[0])), msg=tag)
 
