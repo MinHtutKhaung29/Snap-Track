@@ -73,3 +73,23 @@ body.has-pad .wrap{padding-bottom:340px}
 .discard-panel{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:4px}
 .discard-panel .hint{margin:0;font-size:var(--t4)}
 .discard-panel .btn-link{min-height:44px;padding:0 16px;border-radius:12px;font-size:var(--t4);font-weight:600}
+.pending-section{margin-bottom:32px}
+.pending-heading-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.pending-heading-row h2{margin:0;color:var(--text-primary);font-size:1.1rem;line-height:1.5}
+.pending-count-label{color:var(--text-secondary);font-size:.875rem;white-space:nowrap}
+#pending-count{font-variant-numeric:tabular-nums}
+.pending-receipt-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.pending-receipt-card{display:grid;gap:16px;min-width:0;padding:16px;border:1px solid rgba(226,232,240,.95);border-radius:16px;background:#fff;color:var(--text-primary)}
+.pending-receipt-image{display:block;width:100%;max-height:260px;min-height:120px;object-fit:contain;border-radius:12px;background:#f8fafc}
+.pending-save-form,.pending-discard-form{min-width:0;margin:0}
+.pending-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.pending-field{display:grid;gap:4px;min-width:0;color:var(--text-secondary);font-size:.8125rem}
+.pending-field input{box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:8px 10px;border:1px solid #64748b;border-radius:10px;background:#fff;color:#0f172a;font-family:inherit;font-size:16px}
+.pending-field input:focus-visible{outline:2px solid #4f7075;outline-offset:2px}
+.pending-actions{margin-top:16px}
+.receipt-save,.receipt-discard{box-sizing:border-box;width:100%;min-height:48px;padding:10px 16px;border-radius:12px;font:inherit;font-size:1rem;font-weight:700;cursor:pointer}
+.receipt-save{border:1px solid #4f7075;background:#4f7075;color:#fff}
+.receipt-discard{border:1px solid #64748b;background:#fff;color:#334155}
+.receipt-save:focus-visible,.receipt-discard:focus-visible{outline:2px solid #0f172a;outline-offset:2px}
+.pending-empty{padding:16px;border:1px dashed rgba(100,116,139,.7);border-radius:12px;color:#334155;font-size:.9375rem;line-height:1.5}
+@media (max-width:520px){.pending-receipt-card{gap:12px;padding:12px}.pending-receipt-image{max-height:220px}.pending-fields{gap:8px}}

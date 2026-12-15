@@ -24,7 +24,7 @@ You talk to it like a person. 「今日 ランチ 850円」 → it files 850 und
 
 ### Definition of done
 
-A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees it **filed at once with the resolved date** (see §2), undoes one entry, photographs three receipts and clears all three cards in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
+A stranger opens the app on a phone, types 「今日 ランチ 1200円」 and sees it filed immediately under 食費 with the right date, types 「先週の金曜 ランチ 1200円」 and sees it **filed at once with the resolved date** (see §2), undoes one entry, photographs three receipts, sees each land as a waiting card on the receipts page, and saves or discards each with its button in under 30 seconds, then asks 「今月いくら使った?」 — all unaided, under two minutes.
 
 ---
 
@@ -313,7 +313,7 @@ Corrected: v2 claimed a mid-December demo while its own phases ended 12/27, and 
 | **P0 Base** | 11/24 – 11/30 | MySQL running, schema + seed applied, app boots, `/health` green, one page renders | fresh terminal installs and runs it from the README |
 | **P0.5 技術検証** | 11/25 – 12/02 | receipt half **done**; owner's 10 receipts re-run; chat tools re-tested after the `save_fact` enum | a table with the pinned model name — class requirement |
 | **P1 Chat spine** | 12/01 – 12/08 | sentence → deterministic gate → tool call → row → undo | 10 sentences on a phone; undo verified in the DB |
-| **P2 Photo + swipe** | 12/09 – 12/17 | upload → read → swipe card → saved; queue; discard | 3 receipts cleared in < 30 s on a phone; one misread fixed via ← 修正 |
+| **P2 Photo + swipe** | 12/09 – 12/17 | upload → read → waiting card on receipts page → save/discard; queue | 3 waiting cards saved or discarded with their buttons in < 30 s on a phone |
 | **P3 Commitments** | 12/18 – 12/24 | bills, installments, due list, mark paid | 6-payment plan counts down; Feb-2027 `due_day=31` clamps and does not drift |
 | **年末年始** | 12/25 – 01/04 | ⑭ ER図 + 要件定義書 Ver.3 redraw, manual draft, low capacity assumed | documents match the code |
 | **P4 Ask & remember** | 01/05 – 01/12 | `query_money`, `search_history`, facts | a chat total equals the same total computed by hand in SQL |

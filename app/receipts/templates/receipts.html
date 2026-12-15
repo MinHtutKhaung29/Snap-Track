@@ -63,6 +63,45 @@
 {% block content %}
 <section class="receipt-page">
   <div class="receipt-panel">
+    <section class="pending-section" aria-labelledby="pending-heading">
+      <div class="pending-heading-row">
+        <h2 id="pending-heading">確認待ち</h2>
+        <span class="pending-count-label">待機中 <strong id="pending-count">{{ pending|length }}</strong> 件</span>
+      </div>
+      {% if pending %}
+      <div class="pending-receipt-grid">
+        {% for item in pending %}
+        <article id="pending-receipt-{{ item.id }}" class="pending-receipt-card">
+          <img class="pending-receipt-image" src="{{ item.image_url }}" alt="レシート写真" loading="lazy">
+          <form class="pending-save-form" action="/receipts/{{ item.id }}/save" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="shop" value="{{ item.shop or '' }}">
+            <input type="hidden" name="category_code" value="{{ item.category_code or '' }}">
+            <div class="pending-fields">
+              <label class="pending-field">
+                <span>金額</span>
+                <input class="receipt-amount-input" type="number" name="amount" min="0" step="1" value="{{ item.amount if item.amount is not none else '' }}" inputmode="numeric">
+              </label>
+              <label class="pending-field">
+                <span>日付</span>
+                <input class="receipt-date-input" type="date" name="date" value="{{ item.date or '' }}">
+              </label>
+            </div>
+            <div class="pending-actions">
+              <button class="receipt-save" type="submit">保存する</button>
+            </div>
+          </form>
+          <form class="pending-discard-form" action="/receipts/{{ item.id }}/discard" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <button class="receipt-discard" type="submit">破棄する</button>
+          </form>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="pending-empty">確認待ちの写真はありません。</div>
+      {% endif %}
+    </section>
     <div class="queue">
       <p class="receipt-hint">写真はチャットのカメラから送れます。記録した写真はここで見られます。</p>
       {% if receipts %}
