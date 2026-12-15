@@ -410,3 +410,24 @@
 - **What:** pushed test `200f7d1` on `fix/category-style`; PR #15 is open, and the full suite passes with 81 tests.
 - **Why:** verified the six real photos are present and the claimed receipt-filename dot bug is not real; the earlier owner docs remain in the PR, and loose untracked docs stay untouched.
 - **Files:** `tests/test_p005_real_photos.py`, `MEMORY.md`, `DECISIONS.md`
+
+### 2026-12-15 — HU-3 candidate proof and live provider limitation
+- **What:** added a standalone Playwright candidate runner, recorded the offline suites and a real-provider browser refusal, and wrote the review report. The live provider recognized the synthetic ¥500 price tag but classified the bottle fixture as ineligible.
+- **Why:** the candidate must prove real upload, review and persistence behavior without mocks; a mocked S01 is not a substitute for the observed Gemini result, so merge remains blocked until S01 passes live.
+- **Files:** `tests/ui_heavy_user_caption.py`, `MEMORY.md`, `DECISIONS.md`, `docs/reviews/heavy-user-fix.html`
+
+### 2026-12-15 — HU-3 retry 4 bottle fixture recheck remains blocked
+- **What:** redrew the bottle fixture with a recognizable cap, neck, body and label, then reran the real provider extraction path. Gemini still returned `purchase_photo_kind=ineligible`; offline heavy-user and focused suites passed.
+- **Why:** keep the fixture honest and the payment gate unchanged; do not broaden product eligibility to force synthetic acceptance. The browser was not rerun after the redraw, so live S01/S04 acceptance remains unproven.
+- **Files:** `tests/test_heavy_user.py`, `docs/reviews/heavy-user-fix.html`, `MEMORY.md`, `DECISIONS.md`, `documents/_extract/heavy-user-hu3/provider_probe.py`, `documents/_extract/heavy-user-hu3/provider-probe.json`, `documents/_extract/heavy-user-hu3/run_discovery.py`
+
+### 2026-12-15 — HU-3 retry 5 clarifies no-price beverage eligibility
+- **What:** clarified caption-purchase classification wording; improved the synthetic paid-receipt fixture and live runner assertions; real provider classifications and all requested live journeys passed 47/47.
+- **Why:** a no-price beverage drawing was incorrectly treated as an unclear price. Explicitly separate missing price from unreadable/contradictory shown prices, while keeping payment extraction and the server payment gate unchanged.
+- **Files:** `app/receipts/extract.py`, `tests/test_heavy_user.py`, `tests/ui_heavy_user_caption.py`, `docs/reviews/heavy-user-fix.html`, `MEMORY.md`, `DECISIONS.md`, `documents/_extract/heavy-user-hu3/provider_probe.py`, `documents/_extract/heavy-user-hu3/provider-probe.json`
+- **Remaining:** offline skip list remains S06/S07/S21/S23/S28/S31.
+
+### 2026-12-15 — HU-4 candidate hardening
+- **What:** embedded sanitized report images, bounded caption parsing, validated provider proposal kinds and visible prices, added cleanup regressions, and removed trailing whitespace.
+- **Why:** make the candidate HTML standalone and ensure hostile or malformed input refuses safely before persisting a proposal.
+- **Files:** `docs/reviews/heavy-user-fix.html`, `app/receipts/extract.py`, `tests/test_receipt_caption.py`, `tests/ui_heavy_user_caption.py`, `MEMORY.md`, `DECISIONS.md`

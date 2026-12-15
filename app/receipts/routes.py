@@ -106,6 +106,7 @@ def _pending(user_id):
         row["shop"] = data.get("shop") or data.get("source")
         row["category_code"] = data.get("category_code")
         row["data"] = data
+        row["caption_proposal"] = data.get("proposal_kind") == "caption_purchase"
     return rows
 
 
@@ -165,6 +166,7 @@ def _render_queue(request, user, error_message=None, override=None, status_code=
             "user": user,
             "receipts": _saved_receipts(user["user_id"]),
             "pending": _pending(user["user_id"]),
+            "categories": _categories(),
             "error_message": error_message,
             "csrf_token": csrf.issue_token(request),
         },
@@ -203,6 +205,9 @@ def upload(request: Request):
         upload_key = (form.get("upload_key") or "").strip()
         if not service.valid_turn_key(upload_key):
             return Response(status_code=400)
+        messages = form.getlist("message")
+        caption = messages[0] if len(messages) == 1 and isinstance(messages[0], str) else None
+        caption_kind, caption_amount = extract.parse_purchase_caption(caption)
         photo = form.get("photo")
         if photo is None or not isinstance(photo, UploadFile):
             return RedirectResponse("/chat", status_code=303)
@@ -226,14 +231,38 @@ def upload(request: Request):
         _remove_file(relative)
         return _refuse_in_chat(user["user_id"], ERROR_MESSAGES["quota"])
     try:
-        result = extract.read_receipt(relative)
+        result = (
+            extract.read_receipt(relative, caption_eligible=True)
+            if caption_kind is not None
+            else extract.read_receipt(relative)
+        )
     except Exception:
         _remove_file(relative)
         return _refuse_in_chat(user["user_id"])
     ok, reason = extract.photo_gate(result)
     if not ok:
-        _remove_file(relative)
-        return _refuse_in_chat(user["user_id"], ERROR_MESSAGES.get(reason, ERROR_MESSAGES["upload"]))
+        if reason == "multi_payment" or not caption_kind or not extract.valid_caption_proposal(result):
+            _remove_file(relative)
+            return _refuse_in_chat(user["user_id"], ERROR_MESSAGES.get(reason, ERROR_MESSAGES["upload"]))
+        resolved_amount = caption_amount if caption_amount is not None else result.get("visible_price")
+        if not extract.valid_yen_amount(resolved_amount):
+            _remove_file(relative)
+            return _refuse_in_chat(user["user_id"], ERROR_MESSAGES.get(reason, ERROR_MESSAGES["upload"]))
+        category = result.get("category_code")
+        if category not in extract.CATEGORY_CODES:
+            category = "other"
+        if category == "other" and result.get("purchase_photo_kind") == "beverage_item":
+            category = "food"
+        result.update({
+            "proposal_kind": "caption_purchase",
+            "amount": resolved_amount,
+            "date": toolbox.today_jst().isoformat(),
+            "source": None,
+            "category_code": category,
+            "is_payment": False,
+            "single_payment": False,
+            "evidence_type": "other",
+        })
     try:
         with db.cursor(commit=True) as cur:
             cur.execute(

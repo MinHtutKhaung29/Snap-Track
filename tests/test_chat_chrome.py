@@ -142,6 +142,16 @@ class ChatChromeTests(unittest.TestCase):
         else:
             self.assertIn('data-retry="0"', html)
 
+    def test_camera_form_has_separate_hidden_message_carrier(self):
+        html = self._get_chat([])
+        cam = re.search(r'<form[^>]*class="cam"[^>]*>(.*?)</form>', html, re.S)
+        chat_form = re.search(r'<form[^>]*id="chat-form"[^>]*>(.*?)</form>', html, re.S)
+        self.assertIsNotNone(cam)
+        self.assertIsNotNone(chat_form)
+        self.assertRegex(cam.group(1), r'<input(?=[^>]*type="hidden")(?=[^>]*name="message")[^>]*>')
+        self.assertRegex(chat_form.group(1), r'<textarea(?=[^>]*name="message")[^>]*>')
+        self.assertNotRegex(cam.group(1), r'<textarea[^>]*name="message"')
+
     def test_empty_chat_has_no_chips_and_keeps_composer(self):
         html = self._get_chat([])
         self._assert_base_chrome(html, expect_retry=False)
